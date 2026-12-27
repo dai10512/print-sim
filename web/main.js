@@ -66,6 +66,7 @@ function syncInputs() {
     el.value = s[el.name];
     el.parentElement.querySelector('output').textContent = `${s[el.name]}${el.dataset.unit}`;
   }
+  $('#envText').textContent = `${s.temp}℃・湿度${s.humidity}%・${s.days ? `${s.days}日` : '乾かした直後'}`;
 }
 
 function item(title, note, onClick) {
