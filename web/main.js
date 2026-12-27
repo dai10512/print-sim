@@ -88,8 +88,8 @@ const plain = (t) => { const li = document.createElement('li'); li.textContent =
 
 // 結果を見て、何をすればよいか
 const ADVICE = {
-  string: ['気にしなくて大丈夫そうです。', '刷ったあとに手で取れば、たいてい済みます。', '取る手間が増えそうです。先にフィラメントを乾かすのがおすすめです。'],
-  droop: ['このまま刷れそうです。', '下側が少し荒れそうです。見える面なら、向きやサポートを見直します。', '形が崩れるかもしれません。サポートか、置く向きを見直してください。'],
+  string: ['気にしなくて大丈夫そうです。', '刷ったあとに手で取れば、たいてい済みます。', '取る手間が増えそうです。'],
+  droop: ['垂れは目立たなそうです。', '下側が少し荒れそうです。見える面なら、向きやサポートを見直します。', '形が崩れるかもしれません。サポートか、置く向きを見直してください。'],
 };
 function card(id, level, text, advice, delta) {
   const c = $(id); c.dataset.level = level;
@@ -117,16 +117,17 @@ function update(dragging = false) {
   if (!model) return;
   bias = { string: fitBias(records, 'string'), overhang: fitBias(records, 'overhang') };
   result = evaluate(model, segLen, s, bias);
-  card('#cardString', stringLevel(result.strings), `すき間を渡る移動 ${model.gaps.length}回のうち、糸が残るのは約${Math.round(result.strings)}本`, ADVICE.string, change('strings', '本'));
-  card('#cardDroop', droopLevel(result.droop), `垂れそうな壁は、のべ約${Math.round(result.droop)}mm`, ADVICE.droop, change('droop', 'mm'));
-  const tips = suggestions(model, segLen, s, bias);
+  const tips = suggestions(model, segLen, s, bias), best = tips.find((t) => t.kind === 'strings');
+  const forString = [...ADVICE.string]; if (best) forString[2] += `一番効くのは「${best.label}」です。`;
+  card('#cardString', stringLevel(result.strings), `すき間を渡る移動 ${model.gaps.length}回のうち、糸が残るのは約${Math.round(result.strings)}本`, forString, change('strings', '本'));
+  card('#cardDroop', droopLevel(result.droop), `垂れそうな外側の壁は、のべ約${Math.round(result.droop)}mm`, ADVICE.droop, change('droop', 'mm'));
   const unit = { strings: (v) => `糸 約${Math.round(v)}本`, droop: (v) => `垂れ 約${Math.round(v)}mm` };
   const needShape = droopLevel(result.droop) > 0, sup = model.meta.supports;
   $('#tips').replaceChildren(
     ...tips.map((t) => item(t.label, `${unit[t.kind](t.from)} → ${unit[t.kind](t.to)}。押すと条件に入れます`, () => { mark(); undo ??= { ...s }; tried.push(t.label); Object.assign(s, t.patch); syncInputs(); update(); })),
     ...(stringLevel(result.strings) > 0 && model.meta.source === 'gcode' ? [plain('Bambu Studio の「Avoid crossing walls（壁をまたがない）」を入れると、すき間を渡る移動そのものが減ります。')] : []),
     ...(needShape ? [plain(sup ? '残りの張り出しは、向きを変えるか、サポートの範囲を広げると減ります。' : '張り出しは、向きを変えるかサポートを付けるのが一番効きます。')] : []),
-    ...(!tips.length && !needShape ? [plain('このままで大丈夫そうです。')] : []),
+    ...(!tips.length && !needShape ? [plain('いまの条件で、変えたほうがよい所は見つかりません。')] : []),
   );
   $('#undo').hidden = $('#trying').hidden = !undo; $('#trying').textContent = `試している対策：${tried.join('、')}`;
   const list = spots(model, segLen, result, { string: stringLevel(result.strings) > 0, droop: needShape });

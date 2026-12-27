@@ -3,7 +3,7 @@ const sig = (v) => 1 / (1 + Math.exp(-v));
 
 // 動かせる範囲。画面のつまみも、ファイルや保存から入る値も、この中に収める
 export const RANGE = { temp: [180, 280], humidity: [10, 90], days: [0, 30], retract: [0, 2], fan: [0, 100] };
-export const DEFAULTS = { temp: 220, humidity: 60, days: 3, retract: 0.8, fan: 100 };
+export const DEFAULTS = { temp: 220, humidity: 60, days: 7, retract: 0.8, fan: 100 };
 
 // 数でない値は既定に戻し、範囲の外は端に寄せる
 export function clean(s) {
@@ -15,8 +15,8 @@ export function clean(s) {
 const goodHist = (h) => !!h && typeof h === 'object' && Object.entries(h).every(([l, w]) => l.trim() !== '' && Number.isFinite(+l) && typeof w === 'number' && Number.isFinite(w) && w >= 0);
 export const validRecord = (r) => !!r && typeof r === 'object' && typeof r.name === 'string' && ['string', 'overhang'].every((k) => !r[k] || ([0, 1, 2].includes(r[k].result) && goodHist(r[k].hist)));
 
-// 樹脂がどれだけ湿気を吸ったか（0〜1）。乾いた状態から、数日で部屋の湿度に近づく
-export const moisture = (s) => (s.humidity / 100) * (1 - Math.exp(-s.days / 3));
+// 樹脂がどれだけ湿気を吸ったか（0〜1）。乾いた状態から、1週間ほどかけて部屋の湿度に近づく（仮の値）
+export const moisture = (s) => (s.humidity / 100) * (1 - Math.exp(-s.days / 7));
 
 export function gapLogit(g, s) {
   const r = g.retract > 0 ? s.retract : 0; // 引き戻しなしで動く所は、設定を変えても引き戻さない
