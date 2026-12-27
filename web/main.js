@@ -40,7 +40,7 @@ function open(name, buffer, rotate = '') {
     if (!data.result) { status(`${data.step}（${Math.round(data.progress * 100)}%）`); return; }
     stop();
     if (undo) { s = undo; undo = null; tried = []; } // 試していた対策は、別のファイルへ持ち越さない
-    model = data.result; source = asked; before = null;
+    model = data.result; source = asked; before = null; way = null;
     $('#rotate').hidden = !name.toLowerCase().endsWith('.stl');
     $('#upright').hidden = !rotate;
     pickSample(name);
@@ -137,22 +137,55 @@ function update(dragging = false) {
 function showLayer() {
   const k = +$('#layer').value, l = model.layers[k - 1];
   $('#whole').hidden = k === model.layers.length;
-  $('#layerText').textContent = `${k} / ${model.layers.length}層（高さ ${l.z.toFixed(1)}mm）`;
-  viewer.show(l.end);
+  layerText(k - 1); viewer.show(l.end);
 }
+const layerText = (k) => { $('#layerText').textContent = `${k + 1} / ${model.layers.length}層（高さ ${model.layers[k].z.toFixed(1)}mm）`; };
 
-let timer = 0;
-function stop() { cancelAnimationFrame(timer); timer = 0; $('#play').textContent = '再生'; }
+// 印刷の様子を早送りで見せる。ノズルは、ファイルに書かれた順番どおりに動く
+let timer = 0, done = null; // done: どこまで進んだか（mm）。止めている間も覚えておく
+const HOP = 0.3; // 樹脂を出さない移動は、刷るときより速く見せる
+let way = null; // way[i]: i 本目の線を引き始めるまでに動く長さ
+function measure() {
+  const m = model, n = m.x0.length;
+  way = new Float64Array(n + 1);
+  for (let i = 1; i < n; i++) way[i] = way[i - 1] + segLen[i - 1] + HOP * Math.hypot(m.x0[i] - m.x1[i - 1], m.y0[i] - m.y1[i - 1]);
+  way[n] = way[n - 1] + segLen[n - 1];
+}
+const seconds = () => ({ slow: Math.max(60, model.layers.length * 1.5), normal: 40, fast: 12 })[$('#speed').value];
+function pause() { cancelAnimationFrame(timer); timer = 0; $('#play').textContent = done === null ? '印刷してみる' : '続きから'; }
+function stop() { done = null; pause(); viewer.headOff(); }
+function setLook(v) {
+  look = v;
+  document.querySelectorAll('#mode button').forEach((x) => x.setAttribute('aria-pressed', (x.dataset.mode === 'look') === v));
+  $('#legendRisk').hidden = v; $('#legendLook').hidden = !v;
+  if (model) paint();
+}
+function drawHead() {
+  let i = 0, z = model.x0.length - 1;
+  while (i < z) { const c = (i + z + 1) >> 1; if (way[c] <= done) i = c; else z = c - 1; }
+  const over = done - way[i] - segLen[i];
+  if (over <= 0 || i === model.x0.length - 1) viewer.head(i, Math.min(1, (done - way[i]) / segLen[i]));
+  else viewer.head(i, 1, Math.min(1, over / (way[i + 1] - way[i] - segLen[i])));
+  const k = viewer.segLayer[i];
+  $('#layer').value = k + 1; layerText(k); $('#whole').hidden = false;
+}
 $('#play').onclick = () => {
-  if (timer) return stop();
+  if (timer) return pause();
   if (!model) return;
   viewer.marker.visible = false;
-  const n = model.layers.length, from = +$('#layer').value >= n ? 0 : +$('#layer').value, t0 = performance.now(), dur = 12000 * (1 - from / n);
-  $('#play').textContent = '止める';
+  if (done === null) {
+    const k = +$('#layer').value;
+    if (!way) measure();
+    done = k < model.layers.length ? way[model.layers[k].start] : 0;
+    if (!look) setLook(true); // できあがりの想像図のほうで見せる
+  }
+  $('#play').textContent = '一時停止';
+  let last = performance.now();
   const tick = (t) => {
-    const a = Math.min(1, Math.max(0, (t - t0) / dur)), v = from + (n - from) * a, k = Math.min(n - 1, Math.floor(v)), l = model.layers[k];
-    $('#layer').value = k + 1; showLayer();
-    if (a < 1) { viewer.show(Math.floor(l.start + (l.end - l.start) * (v - k))); timer = requestAnimationFrame(tick); } else stop();
+    const total = way[model.x0.length];
+    done += (Math.min(100, Math.max(0, t - last)) / 1000 / seconds()) * total; last = t;
+    if (done >= total) { stop(); $('#layer').value = model.layers.length; return showLayer(); }
+    drawHead(); timer = requestAnimationFrame(tick);
   };
   timer = requestAnimationFrame(tick);
 };
@@ -167,12 +200,7 @@ for (const el of document.querySelectorAll('#inputs input')) {
   el.oninput = () => { if (!held) { mark(); held = true; } undo = null; tried = []; s[el.name] = +el.value; save(); syncInputs(); later(); };
   el.onchange = () => { held = false; };
 }
-for (const b of document.querySelectorAll('#mode button')) b.onclick = () => {
-  look = b.dataset.mode === 'look';
-  document.querySelectorAll('#mode button').forEach((x) => x.setAttribute('aria-pressed', x === b));
-  $('#legendRisk').hidden = look; $('#legendLook').hidden = !look;
-  if (model) paint();
-};
+for (const b of document.querySelectorAll('#mode button')) b.onclick = () => setLook(b.dataset.mode === 'look');
 
 // 読んでいる間に別のファイルが選ばれたら、古いほうは捨てる
 async function openFile(f) {

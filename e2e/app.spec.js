@@ -59,8 +59,8 @@ test.describe('はじめて開いたとき', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   // 吹き出しが画面の中にあり、説明している所を隠していないこと
   const walk = async (page, tag) => {
-    for (let k = 1; k <= 7; k++) {
-      await expect(page.locator('#tourCount')).toHaveText(`${k} / 7`);
+    for (let k = 1; k <= 8; k++) {
+      await expect(page.locator('#tourCount')).toHaveText(`${k} / 8`);
       await page.waitForTimeout(300);
       await page.screenshot({ path: `tmp/tour-${tag}-${k}.png` });
       const r = await page.locator('#ring').boundingBox(), b = await page.locator('#bubble').boundingBox(), v = page.viewportSize();
@@ -126,4 +126,19 @@ test('場所へ寄ったあと、全体に戻せる', async ({ page }) => {
   await page.selectOption('#sample', 'overhang.gcode.3mf'); await ready(page, 'overhang.gcode.3mf');
   await page.locator('#spots button').first().click(); await page.click('#whole');
   await expect(page.locator('#layerText')).toContainText('80 / 80'); await expect(page.locator('#whole')).toBeHidden();
+});
+test('印刷してみると、下から順にできていき、止めて続きから見られる', async ({ page }) => {
+  await page.goto('/'); await ready(page, 'towers.gcode.3mf');
+  const at = async () => +(await page.locator('#layerText').textContent()).split(' ')[0];
+  await page.selectOption('#speed', 'fast'); await page.click('#play');
+  await expect(page.locator('[data-mode=look]')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(at).toBeGreaterThan(20); expect(await at()).toBeLessThan(155);
+  await page.click('#play'); await expect(page.locator('#play')).toHaveText('続きから');
+  const k = await at(); await page.waitForTimeout(300); expect(await at()).toBe(k);
+  await page.screenshot({ path: 'tmp/11-print.png' });
+  await page.click('#play'); await expect(page.locator('#layerText')).toContainText('155 / 155', { timeout: 40000 });
+  await expect(page.locator('#play')).toHaveText('印刷してみる'); await expect(page.locator('#whole')).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 }); await page.locator('#layer').fill('60'); await page.click('#play'); await page.waitForTimeout(500);
+  for (const q of ['#play', '#speed', '#layerText', '#whole']) await expect(page.locator(q)).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: 'tmp/12-print-narrow.png' });
 });

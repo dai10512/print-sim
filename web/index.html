@@ -16,7 +16,8 @@
   <div id="legend"><span id="legendRisk"><i class="g"></i>問題なさそう<i class="y"></i>注意<i class="r"></i>危ない<small>細い線は糸が残るかもしれない移動。全部が残るわけではありません</small></span><span id="legendLook" hidden>予想した本数だけ糸を描いた想像図です。位置は目安です</span></div>
   <div id="status" role="status" hidden></div>
   <div id="player">
-    <button type="button" id="play">再生</button>
+    <button type="button" id="play">印刷してみる</button>
+    <select id="speed" aria-label="印刷の速さ"><option value="slow">ゆっくり</option><option value="normal" selected>ふつう</option><option value="fast">速い</option></select>
     <input type="range" id="layer" min="1" step="1" aria-label="層">
     <output id="layerText"></output>
     <button type="button" id="whole" hidden>全体を見る</button>

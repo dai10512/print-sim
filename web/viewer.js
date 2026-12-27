@@ -27,6 +27,13 @@ export class Viewer {
     this.scene.add(grid);
     this.group = new THREE.Group();
     this.scene.add(this.group);
+    // 印刷の様子を見せるときの、ノズルと、いま引いている途中の線
+    this.nozzle = new THREE.Group();
+    const part = (r0, r1, h, z, color) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, 24), new THREE.MeshLambertMaterial({ color })); o.rotation.x = Math.PI / 2; o.position.z = z + h / 2; this.nozzle.add(o); };
+    part(0.35, 2.2, 3, 0, '#c99a3c'); part(3.4, 3.4, 1.6, 3, '#c99a3c'); part(4.6, 4.6, 6, 4.6, '#3a4441');
+    this.tip = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(...lin(OK)) }));
+    this.nozzle.visible = this.tip.visible = false;
+    this.scene.add(this.nozzle, this.tip);
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
     this.resize();
   }
@@ -141,6 +148,24 @@ export class Viewer {
     this.strings.geometry.setDrawRange(0, k ? this.stringEnd[k - 1] : 0);
     this.draw();
   }
+
+  // 印刷の途中を見せる。i 本目の線を a（0〜1）まで引いた所。t があれば、i 本目を引き終えて次へ渡る途中（0〜1）
+  head(i, a, t) {
+    const m = this.m, l = m.layers[this.segLayer[i]], x0 = m.x0[i], y0 = m.y0[i], dx = m.x1[i] - x0, dy = m.y1[i] - y0;
+    this.nozzle.visible = true; this.tip.visible = t === undefined && a > 0;
+    if (t === undefined) {
+      this.nozzle.position.set(x0 + dx * a, y0 + dy * a, l.z);
+      this.tip.position.set(x0 + (dx * a) / 2, y0 + (dy * a) / 2, l.z - l.h / 2);
+      this.tip.scale.set(Math.max(1e-3, Math.hypot(dx, dy) * a), m.w[i], l.h);
+      this.tip.rotation.z = Math.atan2(dy, dx);
+      this.show(i);
+    } else {
+      const z = m.layers[this.segLayer[i + 1]].z;
+      this.nozzle.position.set(m.x1[i] + (m.x0[i + 1] - m.x1[i]) * t, m.y1[i] + (m.y0[i + 1] - m.y1[i]) * t, l.z + (z - l.z) * t);
+      this.show(i + 1);
+    }
+  }
+  headOff() { this.nozzle.visible = this.tip.visible = false; this.draw(); }
 
   focus(x, y, z) {
     const d = this.camera.position.clone().sub(this.controls.target).setLength(Math.max(90, this.mesh.geometry.boundingSphere.radius * 1.6));
