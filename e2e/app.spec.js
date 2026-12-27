@@ -19,6 +19,7 @@ test('見本を開き、条件を変えると予想が変わる', async ({ page 
   const bare = await count(page, '#cardDroop');
   await page.selectOption('#sample', 'overhang-support.gcode.3mf'); await ready(page, 'overhang-support.gcode.3mf');
   expect(await count(page, '#cardDroop')).toBeLessThan(bare / 5);
+  await expect(page.locator('#spots button')).not.toHaveCount(0); // 「少し出る」なら、場所も挙げる
   await page.screenshot({ path: 'tmp/07-support.png' });
   await page.selectOption('#sample', 'bridge.gcode.3mf'); await ready(page, 'bridge.gcode.3mf');
   await page.click('[data-mode=look]'); await page.screenshot({ path: 'tmp/05-bridge-look.png' });

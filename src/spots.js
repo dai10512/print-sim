@@ -1,5 +1,7 @@
 // 危ない場所を近いものどうしでまとめ、上位を返す
-export function spots(m, segLen, r, max = 5) {
+// need: 予想が「出る」のとき true。小さく散らばっていても、いちばん危ない所は挙げる
+export function spots(m, segLen, r, need = {}, max = 5) {
+  const pick = (list, min, must) => { const k = list.filter((c) => c.weight >= min); return k.length || !must ? k : list.slice(0, 1); };
   const cells = new Map();
   const add = (kind, layer, x, y, z, weight, size) => {
     const k = `${kind}:${Math.floor(x / 12)}:${Math.floor(y / 12)}:${Math.floor(z / 8)}`;
@@ -22,8 +24,8 @@ export function spots(m, segLen, r, max = 5) {
     return out.sort((a, b) => b.weight - a.weight);
   };
   // 糸（本）と垂れ（mm）は単位が違うので、それぞれ上から取って交互に並べる
-  const s = merge(all.filter((c) => c.kind === 'string')).filter((c) => c.weight >= 1);
-  const d = merge(all.filter((c) => c.kind !== 'string')).filter((c) => c.weight >= 3);
+  const s = pick(merge(all.filter((c) => c.kind === 'string')), 1, need.string);
+  const d = pick(merge(all.filter((c) => c.kind !== 'string')), 3, need.droop);
   const out = [];
   while (out.length < max && (s.length || d.length)) { if (d.length) out.push(d.shift()); if (s.length && out.length < max) out.push(s.shift()); }
   return out.map((c) => ({

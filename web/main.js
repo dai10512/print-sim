@@ -96,7 +96,7 @@ function update() {
     ...(!tips.length && !needShape ? [plain('このままで大丈夫そうです。')] : []),
   );
   $('#undo').hidden = !undo;
-  const list = spots(model, segLen, result);
+  const list = spots(model, segLen, result, { string: stringLevel(result.strings) > 0, droop: needShape });
   $('#spots').replaceChildren(...(list.length ? list.map((p) => item(p.title, p.note, () => { stop(); $('#layer').value = p.layer + 1; showLayer(); viewer.focus(p.x, p.y, p.z); $('#stage').scrollIntoView({ block: 'nearest' }); })) : [plain('目立つ場所はありません。')]));
   viewer.paint(result, look);
   renderRecords();
