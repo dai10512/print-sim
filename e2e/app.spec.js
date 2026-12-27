@@ -1,0 +1,36 @@
+import { test, expect } from '@playwright/test';
+const ready = (page, n) => page.waitForSelector(`body[data-ready="${n}"]`);
+const count = async (page, id) => +(await page.locator(`${id} p`).textContent()).match(/約(\d+)/)[1];
+test('見本を開き、条件を変えると予想が変わる', async ({ page }) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto('/web/'); await ready(page, 'towers.gcode.3mf');
+  await page.screenshot({ path: 'tmp/01-towers-risk.png' });
+  const wet = await count(page, '#cardString');
+  await page.locator('[name=days]').fill('14');
+  await expect.poll(() => count(page, '#cardString')).toBeGreaterThan(wet);
+  await page.click('[data-mode=look]'); await page.screenshot({ path: 'tmp/02-towers-look.png' });
+  await page.click('[data-mode=risk]'); await page.locator('#tips button').first().click();
+  await expect.poll(() => count(page, '#cardString')).toBeLessThan(wet);
+  await page.selectOption('#sample', 'overhang.gcode.3mf'); await ready(page, 'overhang.gcode.3mf');
+  await page.screenshot({ path: 'tmp/03-overhang.png' });
+  await page.locator('#spots button').first().click(); await page.screenshot({ path: 'tmp/04-spot.png' });
+  await page.selectOption('#sample', 'bridge.gcode.3mf'); await ready(page, 'bridge.gcode.3mf');
+  await page.click('[data-mode=look]'); await page.screenshot({ path: 'tmp/05-bridge-look.png' });
+  expect(errors).toEqual([]);
+});
+test('記録すると補正され、開き直しても残る', async ({ page }) => {
+  await page.goto('/web/'); await ready(page, 'towers.gcode.3mf');
+  const a = await count(page, '#cardString');
+  await page.check('[name=string][value="2"]'); await page.click('#record button');
+  await expect.poll(() => count(page, '#cardString')).toBeGreaterThan(a);
+  await page.reload(); await ready(page, 'towers.gcode.3mf');
+  expect(await count(page, '#cardString')).toBeGreaterThan(a);
+  await page.click('#records button'); expect(await count(page, '#cardString')).toBe(a);
+});
+test('STL と、読めないファイル', async ({ page }) => {
+  await page.goto('/web/'); await ready(page, 'towers.gcode.3mf');
+  await page.setInputFiles('#file', 'samples/overhang.stl'); await ready(page, 'overhang.stl');
+  await page.click('[data-axis=x]'); await ready(page, 'overhang.stl');
+  await page.setInputFiles('#file', { name: 'a.stl', mimeType: 'x', buffer: Buffer.from('hello') });
+  await expect(page.locator('#status')).toContainText('読めません');
+});

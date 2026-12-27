@@ -1,0 +1,33 @@
+// 危ない場所を近いものどうしでまとめ、上位を返す
+export function spots(m, segLen, r, max = 5) {
+  const cells = new Map();
+  const add = (kind, layer, x, y, z, weight, size) => {
+    const k = `${kind}:${Math.floor(x / 12)}:${Math.floor(y / 12)}:${Math.floor(z / 8)}`;
+    const c = cells.get(k) ?? { kind, weight: 0, x: 0, y: 0, z: 0, layer: 0, size: 0 };
+    c.weight += weight; c.x += x * weight; c.y += y * weight; c.z += z * weight;
+    c.layer = Math.max(c.layer, layer); c.size = Math.max(c.size, size);
+    cells.set(k, c);
+  };
+  m.gaps.forEach((g, i) => { if (r.gapP[i] >= 0.025) add('string', g.layer, (g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2, g.z, r.gapP[i], g.len); });
+  m.layers.forEach((l, li) => { for (let i = l.start; i < l.end; i++) if (r.segP[i] >= 0.25) add(m.span[i] > 0 ? 'bridge' : 'droop', li, (m.x0[i] + m.x1[i]) / 2, (m.y0[i] + m.y1[i]) / 2, l.z, r.segP[i] * segLen[i], m.span[i] || m.unsupported[i]); });
+  const all = [...cells.values()].map((c) => ({ ...c, x: c.x / c.weight, y: c.y / c.weight, z: c.z / c.weight }));
+  // 近い場所は1つにまとめる。橋は、同じ高さで橋の長さの中にあれば同じ橋とみなす
+  const merge = (list) => {
+    const out = [];
+    for (const c of list.sort((a, b) => b.weight - a.weight)) {
+      const near = out.find((o) => o.kind === c.kind && Math.abs(o.z - c.z) < 8 && Math.hypot(o.x - c.x, o.y - c.y) < (c.kind === 'bridge' ? c.size : 14));
+      if (near) { near.weight += c.weight; near.size = Math.max(near.size, c.size); } else out.push(c);
+    }
+    return out.sort((a, b) => b.weight - a.weight);
+  };
+  // 糸（本）と垂れ（mm）は単位が違うので、それぞれ上から取って交互に並べる
+  const s = merge(all.filter((c) => c.kind === 'string')).filter((c) => c.weight >= 1);
+  const d = merge(all.filter((c) => c.kind !== 'string')).filter((c) => c.weight >= 3);
+  const out = [];
+  while (out.length < max && (s.length || d.length)) { if (d.length) out.push(d.shift()); if (s.length && out.length < max) out.push(s.shift()); }
+  return out.map((c) => ({
+    ...c,
+    title: `高さ ${c.z.toFixed(0)}mm・${{ string: '糸引き', bridge: '長い橋', droop: '張り出し' }[c.kind]}`,
+    note: c.kind === 'string' ? `約${Math.round(c.weight)}本。最長 ${c.size.toFixed(0)}mm のすき間` : c.kind === 'bridge' ? `支えのない長さ ${c.size.toFixed(0)}mm` : c.size >= 3 ? '下に支えがほとんどありません' : `下の層から線の幅の${c.size.toFixed(1)}倍はみ出し`,
+  }));
+}

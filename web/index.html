@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>刷る前チェック</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside>
+  <header>
+    <h1>刷る前チェック</h1>
+    <p>A1 mini・PLA で、糸引きと張り出しの垂れが出そうな場所を予想します。</p>
+  </header>
+
+  <section>
+    <label class="file"><input type="file" id="file" accept=".3mf,.gcode,.stl"><span>ファイルを選ぶ</span></label>
+    <p class="hint">スライス済みの .gcode.3mf・.gcode、または .stl。画面に落としても読めます。</p>
+    <label class="row">見本<select id="sample">
+      <option value="towers.gcode.3mf">2本の塔（糸引き）</option>
+      <option value="overhang.gcode.3mf">倒れた板（張り出し）</option>
+      <option value="bridge.gcode.3mf">門（橋）</option>
+      <option value="cube.stl">ただの箱</option>
+      <option value="" hidden>自分のファイル</option>
+    </select></label>
+    <div id="rotate" class="row" hidden>置き方<span><button type="button" data-axis="x">前に倒す</button><button type="button" data-axis="y">横に倒す</button></span></div>
+    <p id="info" class="hint"></p>
+    <p id="warn" class="warn" hidden></p>
+  </section>
+
+  <section id="inputs">
+    <h2>条件</h2>
+    <label>ノズル温度<output></output><input type="range" name="temp" min="190" max="240" step="1" data-unit="℃"></label>
+    <label>置き場所の湿度<output></output><input type="range" name="humidity" min="10" max="90" step="5" data-unit="%"></label>
+    <label>乾かしてから出しっぱなしの日数<output></output><input type="range" name="days" min="0" max="30" step="1" data-unit="日"></label>
+    <label>引き戻しの長さ<output></output><input type="range" name="retract" min="0" max="2" step="0.1" data-unit="mm"></label>
+    <label>張り出しのファン<output></output><input type="range" name="fan" min="0" max="100" step="10" data-unit="%"></label>
+  </section>
+</aside>
+
+<main id="stage">
+  <canvas id="view" aria-label="印刷物の3D表示"></canvas>
+  <div id="mode" role="group" aria-label="表示">
+    <button type="button" data-mode="risk" aria-pressed="true">危ない場所</button>
+    <button type="button" data-mode="look" aria-pressed="false">仕上がりの予想</button>
+  </div>
+  <div id="legend"><i class="g"></i>問題なさそう<i class="y"></i>注意<i class="r"></i>危ない</div>
+  <div id="status" role="status" hidden></div>
+  <div id="player">
+    <button type="button" id="play">再生</button>
+    <input type="range" id="layer" min="1" step="1" aria-label="層">
+    <output id="layerText"></output>
+  </div>
+</main>
+
+<aside id="results">
+  <section>
+    <h2>予想</h2>
+    <div class="card" id="cardString"><h3>糸引き</h3><strong></strong><p></p></div>
+    <div class="card" id="cardDroop"><h3>張り出しの垂れ</h3><strong></strong><p></p></div>
+  </section>
+  <section>
+    <h2>効きそうな対策</h2>
+    <ul id="tips"></ul>
+  </section>
+  <section>
+    <h2>気をつける場所</h2>
+    <ul id="spots"></ul>
+  </section>
+  <section>
+    <h2>刷った結果を記録</h2>
+    <p class="hint">上の条件で実際に刷った結果を選ぶと、次から予想を補正します。</p>
+    <form id="record">
+      <fieldset><legend>糸引き</legend><label><input type="radio" name="string" value="0">なし</label><label><input type="radio" name="string" value="1">少し</label><label><input type="radio" name="string" value="2">多い</label></fieldset>
+      <fieldset><legend>張り出しの垂れ</legend><label><input type="radio" name="overhang" value="0">なし</label><label><input type="radio" name="overhang" value="1">少し</label><label><input type="radio" name="overhang" value="2">多い</label></fieldset>
+      <button type="submit">記録する</button>
+    </form>
+    <p id="calib" class="hint"></p>
+    <ul id="records"></ul>
+    <div class="row"><button type="button" id="export">記録を書き出す</button><label class="file small"><input type="file" id="import" accept=".json"><span>記録を読み込む</span></label></div>
+  </section>
+</aside>
+<script type="module" src="dist/main.js"></script>
+</body>
+</html>

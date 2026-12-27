@@ -1,0 +1,16 @@
+{
+  "name": "print-sim",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild web/main.js web/worker.js --bundle --minify --format=esm --outdir=web/dist",
+    "test": "node --test test/*.test.js",
+    "start": "npm run build && node scripts/serve.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "three": "^0.188.0"
+  }
+}
