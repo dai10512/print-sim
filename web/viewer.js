@@ -205,7 +205,7 @@ export class Viewer {
   headOff() { this.printing = this.nozzle.visible = this.tip.visible = false; this.syncPrinter(); this.draw(); }
 
   focus(x, y, z) {
-    const d = this.camera.position.clone().sub(this.controls.target).setLength(Math.max(90, this.mesh.geometry.boundingSphere.radius * 1.6));
+    const d = this.camera.position.clone().sub(this.controls.target).setLength(Math.max(90, this.mesh.geometry.boundingSphere.radius * 1.6) * (this.inset.bottom ? 0.65 : 1)); // 狭い画面では、もっと寄る
     this.controls.target.set(x, y, z);
     this.camera.position.copy(this.controls.target).add(d);
     this.marker.position.set(x, y, z);

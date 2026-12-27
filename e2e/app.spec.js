@@ -182,7 +182,7 @@ test('STL では、支えが要りそうな所を挙げ、押すとその層へ�
   await page.locator('#spotsBox').scrollIntoViewIfNeeded(); await page.screenshot({ path: 'tmp/20-support.png' });
   await page.selectOption('#sample', 'cube.stl'); await ready(page, 'cube.stl');
   await expect(page.locator('#support button')).toHaveCount(0);
-  await expect(page.locator('#need')).toContainText('支えなしで刷れそう');
+  await expect(page.locator('#need')).toContainText('支えが要りそうな所は見つかりません');
 });
 
 test('支えが要るかどうかを、3D の上で警告する', async ({ page }) => {
@@ -199,8 +199,15 @@ test('支えが要るかどうかを、3D の上で警告する', async ({ page 
   const all = await page.locator('#layerText').textContent();
   await need.locator('#needGo').click(); await expect(page.locator('#layerText')).not.toHaveText(all);
   await expect(page.locator('#needFix')).toContainText('広い天井（高さ 15.2mm'); await page.screenshot({ path: 'tmp/24-need-go.png' });
-  await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(200); await page.screenshot({ path: 'tmp/23-need-narrow.png' });
+  await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(200); await page.click('#needGo'); await page.waitForTimeout(200); await page.screenshot({ path: 'tmp/23-need-narrow.png' });
   const top = await page.locator('#player').boundingBox(), bar = await need.boundingBox(); expect(top.y - bar.y - bar.height, '模型を置く高さ').toBeGreaterThan(110);
+  await page.locator('#layer').press('ArrowLeft'); await expect(page.locator('#needFix')).not.toContainText('広い天井');
+  for (const [width, height] of [[844, 390], [390, 664], [320, 568]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(async () => { const a = await need.boundingBox(), b = await page.locator('#player').boundingBox(); return b.y - a.y - a.height; }, { message: `${width}×${height} で警告と操作が重ならない` }).toBeGreaterThan(40);
+    await page.screenshot({ path: `tmp/25-need-${width}x${height}.png` });
+  }
+  await page.setViewportSize({ width: 390, height: 800 });
   await page.click('#needTurn'); await expect(page.locator('#rotate button').first()).toBeFocused(); await expect(page.locator('#rotate')).toBeInViewport({ ratio: 1 });
   const stage = await page.locator('#stage').boundingBox(), turn = await page.locator('#rotate').boundingBox(); expect(turn.y).toBeGreaterThanOrEqual(stage.y + stage.height);
 });

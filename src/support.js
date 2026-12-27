@@ -159,5 +159,5 @@ export const NAMES = { island: '宙に浮く所', ledge: '出っぱり', wall: '
 export function supportVerdict(list, supports = false) {
   const level = list.some((o) => o.size >= HEAVY[o.kind]) ? 2 : list.length ? 1 : 0;
   const reason = Object.entries(NAMES).map(([k, t]) => [t, list.filter((o) => o.kind === k).length]).filter(([, n]) => n).map(([t, n]) => `${t} ${n}か所`).join('・');
-  return { level, reason, title: supports ? (level ? 'サポートを足したほうがよさそうです' : 'いまのサポートで足りていそうです') : ['支えなしで刷れそうです', '支えがあったほうがよさそうです', 'このままだと、支えが必要そうです'][level] };
+  return { level, reason, title: supports ? (level ? 'サポートを足したほうがよさそうです' : 'いまのサポートで足りていそうです') : ['支えが要りそうな所は見つかりません', '支えがあったほうがよさそうです', 'このままだと、支えが必要そうです'][level] };
 }

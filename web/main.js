@@ -166,14 +166,15 @@ function update(dragging = false) {
   if (model.meta.supports && !model.support.length) forDroop[1] = 'サポートはおおむね足りています。届いていない短い線の下側が、少し荒れそうです。';
   card('#cardString', stringLevel(result.strings), `すき間を渡る移動 ${model.gaps.length}回のうち、糸が残るのは約${Math.round(result.strings)}本`, forString, change('strings', '本'));
   card('#cardDroop', droopLevel(result.droop), `垂れそうな外側の壁は、のべ約${Math.round(result.droop)}mm`, forDroop, change('droop', 'mm'));
-  $('#legendLeft').textContent = `実際に残る予想は 約${Math.round(result.strings)}本`;
+  $('#legendLeft').textContent = `残りそうな糸は 約${Math.round(result.strings)}本`;
   const unit = { strings: (v) => `糸 約${Math.round(v)}本`, droop: (v) => `垂れ 約${Math.round(v)}mm` };
   const needShape = droopLevel(result.droop) > 0, sup = model.meta.supports;
+  const about = { strings: '糸引き', droop: '垂れ' };
   $('#tips').replaceChildren(
-    ...tips.map((t) => item(t.label, `${unit[t.kind](t.from)} → ${unit[t.kind](t.to)}。押すと条件に入れます`, (e) => { mark(); undo ??= { ...s }; tried.push(t.label); Object.assign(s, t.patch); syncInputs(); update(); say(); $('#undo').focus({ preventScroll: e.detail > 0 }); })),
+    ...(model.support.length ? [plain('支えが要りそうな所は、条件では直りません。部品の分け方・向き・サポートで直します。')] : []),
+    ...tips.map((t) => item(model.support.length ? `${about[t.kind]}：${t.label}` : t.label, `${unit[t.kind](t.from)} → ${unit[t.kind](t.to)}。押すと条件に入れます`, (e) => { mark(); undo ??= { ...s }; tried.push(t.label); Object.assign(s, t.patch); syncInputs(); update(); say(); $('#undo').focus({ preventScroll: e.detail > 0 }); })),
     ...(stringLevel(result.strings) > 0 && model.meta.source === 'gcode' ? [plain('Bambu Studio の「Avoid crossing walls（壁をまたがない）」を入れると、すき間を渡る移動そのものが減ります。')] : []),
     ...(needShape ? [plain(sup ? '残りの張り出しは、向きを変えるか、サポートの範囲を広げると減ります。' : '張り出しは、向きを変えるかサポートを付けるのが一番効きます。')] : []),
-    ...(model.support.length ? [plain('支えが要りそうな所は、条件では直りません。部品の分け方・向き・サポートで直します。')] : []),
     ...(!tips.length && !needShape && !model.support.length ? [plain('いまの条件で、変えたほうがよい所は見つかりません。')] : []),
   );
   $('#undo').hidden = $('#trying').hidden = !undo; $('#trying').textContent = `試している対策：${tried.join('、')}`;
@@ -185,7 +186,7 @@ function update(dragging = false) {
 }
 
 function showLayer() {
-  needFix();
+  needFix(); viewer.marker.visible = false; // 選んだ場所の説明と印は、いっしょに消す
   const k = +$('#layer').value, l = model.layers[k - 1];
   $('#whole').hidden = k === model.layers.length;
   layerText(k - 1); viewer.show(l.end);
