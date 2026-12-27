@@ -24,12 +24,12 @@ const status = (t) => { $('#status').hidden = !t; $('#status').textContent = t ?
 function back() { if (source) { document.body.dataset.ready = source.name; pickSample(source.name); } }
 function pickSample(name) { $('#sample').value = [...$('#sample').options].some((o) => o.value === name) ? name : ''; }
 
-function open(name, buffer, rotate = '') {
+function open(name, buffer, rotate = '', sample = false) {
   stop();
   worker?.terminate();
   worker = new Worker('dist/worker.js', { type: 'module' });
   const id = ++job; want++;
-  asked = { name, buffer, rotate };
+  asked = { name, buffer, rotate, sample };
   worker.onerror = () => status('計算が途中で止まりました。ファイルが大きすぎるかもしれません。');
   worker.onmessage = ({ data }) => {
     if (data.id !== job) return;
@@ -101,15 +101,26 @@ const SHOWN = 4;
 const height = (p, note) => `高さ ${p.z.toFixed(1)}mm。${note}`;
 function renderSupport() {
   const list = model.support, more = list.length - SHOWN, v = supportVerdict(list, model.meta.supports), n = $('#need');
-  $('#support').replaceChildren(...list.slice(0, SHOWN).map((p) => item(NAMES[p.kind], height(p, SUPPORT[p.kind](p.size)), () => goTo(p), p.kind)));
+  $('#support').replaceChildren(...list.slice(0, SHOWN).map((p) => item(NAMES[p.kind], height(p, SUPPORT[p.kind](p.size)), () => goToSupport(p), p.kind)));
   $('#supportHead').hidden = !list.length;
   $('#supportHint').textContent = list.length ? `${more > 0 ? `支えが要りそうな所は、ほかに${more}か所あります。` : ''}部品を分けて平らな面を下にするか、向きを変えるか、サポートを付けます。` : '';
   // 支えが要るかどうかは、3D の上にもいつも出しておく
   n.hidden = false; n.dataset.level = v.level; setIcon(n, v.level ? 'warn' : 'check');
   n.querySelector('strong').textContent = v.title;
   n.querySelector('small').textContent = v.reason || (model.meta.source === 'stl' ? '' : '外側の壁だけを見た結果です');
-  n.querySelector('button').hidden = !list.length; n.querySelector('button').onclick = () => goTo(list[0]);
+  $('#needSample').hidden = !source.sample;
+  $('#needGo').hidden = !list.length; $('#needGo').onclick = () => goToSupport(list[0]);
+  $('#needTurn').hidden = !list.length || model.meta.source !== 'stl';
+  needFix();
 }
+// 直し方を、警告のすぐ下に出す。場所を選んでいるときは、その場所の話も添える
+function needFix(p) {
+  const how = model.meta.source === 'stl' ? '直し方：置き方を変える・部品を分ける・サポートを付ける' : '直し方：スライサーで、向きを変えるか、サポートを付けてスライスし直す';
+  const text = model.support.length ? `${p ? `${NAMES[p.kind]}（高さ ${p.z.toFixed(1)}mm）。` : ''}${how}` : '';
+  if ($('#needFix').textContent !== text) $('#needFix').textContent = text; // 同じ文を何度も読み上げさせない
+}
+function goToSupport(p) { goTo(p); needFix(p); }
+$('#needTurn').onclick = () => { $('#rotate').scrollIntoView({ block: 'nearest' }); $('#rotate button').focus({ preventScroll: true }); };
 function goTo(p) { stop(); $('#layer').value = p.layer + 1; showLayer(); viewer.focus(p.x, p.y, p.z); $('#stage').scrollIntoView({ block: 'nearest' }); }
 
 // 結果を見て、何をすればよいか
@@ -131,6 +142,12 @@ const change = (k, unit) => {
   return a === b ? '' : `${a} → ${b}${unit}に${b > a ? '増えました' : '減りました'}`;
 };
 
+// 画面を見なくても、変わった結果が分かるように読み上げる
+function say() {
+  const of = (name, k, unit, level) => { const d = change(k, unit); return d && `${name}：${d}。${LEVELS[level(result[k])]}。`; };
+  if (result) $('#say').textContent = of('張り出しの垂れ', 'droop', 'mm', droopLevel) + of('糸引き', 'strings', '本', stringLevel) || '予想は変わりません。';
+}
+
 // つまみを動かす間は、数字を先に変え、3D の色は少し遅れて追いつかせる
 let queued = 0, painting = 0, cost = 0;
 const later = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; update(true); }); };
@@ -149,10 +166,11 @@ function update(dragging = false) {
   if (model.meta.supports && !model.support.length) forDroop[1] = 'サポートはおおむね足りています。届いていない短い線の下側が、少し荒れそうです。';
   card('#cardString', stringLevel(result.strings), `すき間を渡る移動 ${model.gaps.length}回のうち、糸が残るのは約${Math.round(result.strings)}本`, forString, change('strings', '本'));
   card('#cardDroop', droopLevel(result.droop), `垂れそうな外側の壁は、のべ約${Math.round(result.droop)}mm`, forDroop, change('droop', 'mm'));
+  $('#legendLeft').textContent = `実際に残る予想は 約${Math.round(result.strings)}本`;
   const unit = { strings: (v) => `糸 約${Math.round(v)}本`, droop: (v) => `垂れ 約${Math.round(v)}mm` };
   const needShape = droopLevel(result.droop) > 0, sup = model.meta.supports;
   $('#tips').replaceChildren(
-    ...tips.map((t) => item(t.label, `${unit[t.kind](t.from)} → ${unit[t.kind](t.to)}。押すと条件に入れます`, () => { mark(); undo ??= { ...s }; tried.push(t.label); Object.assign(s, t.patch); syncInputs(); update(); })),
+    ...tips.map((t) => item(t.label, `${unit[t.kind](t.from)} → ${unit[t.kind](t.to)}。押すと条件に入れます`, (e) => { mark(); undo ??= { ...s }; tried.push(t.label); Object.assign(s, t.patch); syncInputs(); update(); say(); $('#undo').focus({ preventScroll: e.detail > 0 }); })),
     ...(stringLevel(result.strings) > 0 && model.meta.source === 'gcode' ? [plain('Bambu Studio の「Avoid crossing walls（壁をまたがない）」を入れると、すき間を渡る移動そのものが減ります。')] : []),
     ...(needShape ? [plain(sup ? '残りの張り出しは、向きを変えるか、サポートの範囲を広げると減ります。' : '張り出しは、向きを変えるかサポートを付けるのが一番効きます。')] : []),
     ...(model.support.length ? [plain('支えが要りそうな所は、条件では直りません。部品の分け方・向き・サポートで直します。')] : []),
@@ -167,6 +185,7 @@ function update(dragging = false) {
 }
 
 function showLayer() {
+  needFix();
   const k = +$('#layer').value, l = model.layers[k - 1];
   $('#whole').hidden = k === model.layers.length;
   layerText(k - 1); viewer.show(l.end);
@@ -205,7 +224,7 @@ function drawHead(dt = 0) {
 $('#play').onclick = () => {
   if (timer) return pause();
   if (!model) return;
-  viewer.marker.visible = false;
+  viewer.marker.visible = false; needFix();
   if (done === null) {
     const k = +$('#layer').value;
     if (!way) measure();
@@ -235,7 +254,7 @@ let held = false; // つまみを持っている間は、持つ前の予想と�
 for (const el of document.querySelectorAll('#inputs input')) {
   [el.min, el.max] = RANGE[el.name];
   el.oninput = () => { if (!held) { mark(); held = true; } undo = null; tried = []; s[el.name] = +el.value; save(); syncInputs(); later(); };
-  el.onchange = () => { held = false; };
+  el.onchange = () => { held = false; requestAnimationFrame(say); };
 }
 for (const b of document.querySelectorAll('#mode button')) b.onclick = () => setLook(b.dataset.mode === 'look');
 
@@ -255,13 +274,13 @@ async function openSample(name) {
   let b = null;
   try { const r = await fetch(`samples/${name}`); if (r.ok) b = await r.arrayBuffer(); } catch { /* 下で知らせる */ }
   if (t !== want) return;
-  if (b) open(name, b); else { status('見本を読めませんでした。'); back(); }
+  if (b) open(name, b, '', true); else { status('見本を読めませんでした。'); back(); }
 }
 $('#sample').onchange = (e) => openSample(e.target.value);
-$('#undo').onclick = () => { mark(); s = undo; undo = null; tried = []; syncInputs(); update(); };
-$('#upright').onclick = () => open(source.name, source.buffer);
+$('#undo').onclick = (e) => { mark(); s = undo; undo = null; tried = []; syncInputs(); update(); say(); $('#tips button')?.focus({ preventScroll: e.detail > 0 }); };
+$('#upright').onclick = () => open(source.name, source.buffer, '', source.sample);
 addEventListener('pointerdown', () => { if (document.body.dataset.ready) status(); });
-for (const b of document.querySelectorAll('#rotate [data-axis]')) b.onclick = () => open(source.name, source.buffer, source.rotate + b.dataset.axis);
+for (const b of document.querySelectorAll('#rotate [data-axis]')) b.onclick = () => open(source.name, source.buffer, source.rotate + b.dataset.axis, source.sample);
 
 $('#record').onsubmit = (e) => {
   e.preventDefault();
@@ -311,6 +330,13 @@ openSample('towers.gcode.3mf');
 
 // 使い方と見方。はじめて開いたときは、画面の案内（吹き出し）を自動で出す
 initTour(() => { guided = true; write(GUIDE, 'seen'); });
+// 狭い画面では、上の帯と下の操作を除いた所に、模型を収める
+const narrow = matchMedia('(max-width: 1000px)');
+const inset = () => {
+  const box = $('#stage').getBoundingClientRect();
+  if (narrow.matches) viewer.setInset($('#need').getBoundingClientRect().bottom - box.top, box.bottom - $('#player').getBoundingClientRect().top); else viewer.setInset(0, 0);
+};
+const watch = new ResizeObserver(inset); for (const q of ['#stage', '#need', '#player']) watch.observe($(q));
 $('#help').onclick = () => $('#guide').showModal();
 $('#again').onclick = () => { $('#guide').close(); startTour(); };
 $('#guide').onclick = (e) => { if (e.target === $('#guide')) { const r = e.target.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.target.close(); } };

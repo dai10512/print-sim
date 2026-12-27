@@ -42,6 +42,7 @@ export class Viewer {
     this.nozzle.add(this.printer.head);
     this.bed.add(this.nozzle, this.tip);
     this.syncPrinter();
+    this.inset = { top: 0, bottom: 0 };
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
     this.resize();
   }
@@ -50,9 +51,13 @@ export class Viewer {
     const { clientWidth: w, clientHeight: h } = this.canvas.parentElement;
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    // 上下に重なるものがあるときは、残りの高さを画面いっぱいとみなし、はみ出す分も描く
+    const { top, bottom } = this.inset, free = Math.max(80, h - top - bottom);
+    if (top + bottom) this.camera.setViewOffset(w, free, 0, -top, w, h);
+    else { this.camera.clearViewOffset(); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
     this.draw();
   }
+  setInset(top, bottom) { if (top !== this.inset.top || bottom !== this.inset.bottom) { this.inset = { top, bottom }; this.resize(); } }
 
   draw() {
     if (this.pending) return;

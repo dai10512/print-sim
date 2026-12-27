@@ -74,7 +74,7 @@ test.describe('はじめて開いたとき', () => {
     await page.goto('/'); await ready(page, 'towers.gcode.3mf');
     await walk(page, 'wide');
     await page.reload(); await ready(page, 'towers.gcode.3mf'); await expect(page.locator('#tour')).toBeHidden();
-    await page.click('#help'); await page.screenshot({ path: 'tmp/08-guide.png' });
+    await page.click('#help'); await expect(page.locator('#guideTitle')).toBeInViewport({ ratio: 1 }); await page.screenshot({ path: 'tmp/08-guide.png' });
     await page.click('#again'); await expect(page.locator('#tour')).toBeVisible();
     await page.keyboard.press('Escape'); await expect(page.locator('#tour')).toBeHidden();
   });
@@ -188,15 +188,28 @@ test('STL では、支えが要りそうな所を挙げ、押すとその層へ�
 test('支えが要るかどうかを、3D の上で警告する', async ({ page }) => {
   await page.goto('/'); await ready(page, 'towers.gcode.3mf');
   const need = page.locator('#need');
-  await expect(need).toHaveAttribute('data-level', '0'); await expect(need.locator('button')).toBeHidden();
+  await expect(need).toHaveAttribute('data-level', '0'); await expect(need.locator('#needGo')).toBeHidden(); await expect(need).toContainText('見本の結果');
   await page.selectOption('#sample', 'overhang.gcode.3mf'); await ready(page, 'overhang.gcode.3mf');
   await expect(need).toContainText('支えが必要そう');
   await page.selectOption('#sample', 'overhang-support.gcode.3mf'); await ready(page, 'overhang-support.gcode.3mf');
   await expect(need).toContainText('足りていそう'); await page.screenshot({ path: 'tmp/21-need-support.png' });
   await page.setInputFiles('#file', 'samples/bridge.stl'); await ready(page, 'bridge.stl');
-  await expect(need).toContainText('広い天井 1か所');
+  await expect(need).toContainText('広い天井 1か所'); await expect(need).not.toContainText('見本の結果', { useInnerText: true });
   await page.screenshot({ path: 'tmp/22-need.png' });
   const all = await page.locator('#layerText').textContent();
-  await need.locator('button').click(); await expect(page.locator('#layerText')).not.toHaveText(all);
-  await page.setViewportSize({ width: 390, height: 800 }); await page.screenshot({ path: 'tmp/23-need-narrow.png' });
+  await need.locator('#needGo').click(); await expect(page.locator('#layerText')).not.toHaveText(all);
+  await expect(page.locator('#needFix')).toContainText('広い天井（高さ 15.2mm'); await page.screenshot({ path: 'tmp/24-need-go.png' });
+  await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(200); await page.screenshot({ path: 'tmp/23-need-narrow.png' });
+  const top = await page.locator('#player').boundingBox(), bar = await need.boundingBox(); expect(top.y - bar.y - bar.height, '模型を置く高さ').toBeGreaterThan(110);
+  await page.click('#needTurn'); await expect(page.locator('#rotate button').first()).toBeFocused(); await expect(page.locator('#rotate')).toBeInViewport({ ratio: 1 });
+  const stage = await page.locator('#stage').boundingBox(), turn = await page.locator('#rotate').boundingBox(); expect(turn.y).toBeGreaterThanOrEqual(stage.y + stage.height);
+});
+
+test('キーボードだけで対策を試して戻せ、結果を読み上げる', async ({ page }) => {
+  await page.goto('/'); await ready(page, 'towers.gcode.3mf');
+  await expect(page.locator('#legendLeft')).toHaveText(/約\d+本/);
+  await page.locator('#tips button').first().press('Enter');
+  await expect(page.locator('#undo')).toBeFocused(); await expect(page.locator('#say')).toContainText(/糸引き：\d+ → \d+本に減りました/);
+  await page.keyboard.press('Enter'); await expect(page.locator('#tips button').first()).toBeFocused();
+  await page.locator('[name=days]').press('ArrowRight'); await expect(page.locator('#say')).toContainText('増えました');
 });
