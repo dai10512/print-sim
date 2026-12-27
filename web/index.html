@@ -19,19 +19,19 @@
     <button type="button" id="play">再生</button>
     <input type="range" id="layer" min="1" step="1" aria-label="層">
     <output id="layerText"></output>
+    <button type="button" id="whole" hidden>全体を見る</button>
   </div>
 </main>
 
 <aside id="panel">
   <header>
-    <h1>刷る前チェック</h1>
-    <p>A1 mini・PLA で、糸引きと張り出しの垂れが出そうな場所を予想します。</p>
-    <button type="button" id="help">使い方と見方</button>
+    <div class="row"><h1>刷る前チェック</h1><button type="button" id="help">使い方と見方</button></div>
+    <p>A1 mini・PLA で、糸引きと張り出しの垂れを予想します。</p>
   </header>
 
   <section>
     <label class="file"><input type="file" id="file" accept=".3mf,.gcode,.stl"><span>ファイルを選ぶ</span></label>
-    <p class="hint">スライス済みの .gcode.3mf・.gcode、または .stl。画面に落としても読めます。</p>
+    <p class="hint">.gcode.3mf・.gcode・.stl。画面に落としても読めます。</p>
     <label class="row">見本<select id="sample">
       <option value="towers.gcode.3mf">2本の塔（糸引き）</option>
       <option value="overhang.gcode.3mf">倒れた板（張り出し）</option>
@@ -45,10 +45,18 @@
     <p id="warn" class="warn" hidden></p>
   </section>
 
+  <section id="inputs">
+    <h2>条件</h2>
+    <label><span>ノズル温度</span><input type="range" name="temp" data-unit="℃"><output></output></label>
+    <label><span>置き場所の湿度</span><input type="range" name="humidity" step="5" data-unit="%"><output></output></label>
+    <label title="フィラメントを乾かしてから、箱に入れずに置いた日数"><span>乾かしてからの日数</span><input type="range" name="days" data-unit="日"><output></output></label>
+    <label title="移動の前に、フィラメントを引っ込める長さ"><span>引き戻しの長さ</span><input type="range" name="retract" step="0.1" data-unit="mm"><output></output></label>
+    <label><span>張り出し・橋のファン</span><input type="range" name="fan" data-unit="%"><output></output></label>
+  </section>
   <section id="forecast">
-    <h2>予想</h2>
-    <div class="card" id="cardDroop"><h3>張り出しの垂れ</h3><strong></strong><p></p><em></em></div>
-    <div class="card" id="cardString"><h3>糸引き</h3><strong></strong><p></p><em></em></div>
+    <h2>この条件だと</h2>
+    <div class="card" id="cardDroop"><h3>張り出しの垂れ</h3><strong></strong><span class="delta"></span><p></p><em></em></div>
+    <div class="card" id="cardString"><h3>糸引き</h3><strong></strong><span class="delta"></span><p></p><em></em></div>
   </section>
   <section id="spotsBox">
     <h2>気をつける場所</h2>
@@ -57,19 +65,13 @@
   <section>
     <h2>効きそうな対策</h2>
     <ul id="tips"></ul>
+    <p id="trying" class="hint" hidden></p>
     <button type="button" id="undo" hidden>対策を取り消す</button>
   </section>
-  <details id="inputs">
-    <summary><h2>条件</h2><span id="envText"></span></summary>
-    <label>ノズル温度<output></output><input type="range" name="temp" min="190" max="240" step="1" data-unit="℃"></label>
-    <label>置き場所の湿度<output></output><input type="range" name="humidity" min="10" max="90" step="5" data-unit="%"></label>
-    <label>乾かしてから出しっぱなしの日数<output></output><input type="range" name="days" min="0" max="30" step="1" data-unit="日"></label>
-    <label>引き戻しの長さ<output></output><input type="range" name="retract" min="0" max="2" step="0.1" data-unit="mm"></label>
-    <label>張り出しのファン<output></output><input type="range" name="fan" min="0" max="100" step="10" data-unit="%"></label>
-  </details>
   <details id="recordBox">
     <summary><h2>刷った結果を記録</h2></summary>
-    <p class="hint">上の条件で実際に刷った結果を選ぶと、次から予想を補正します。</p>
+    <p class="hint">実際に刷った結果を選ぶと、次から予想を補正します。</p>
+    <p id="recordEnv" class="hint"></p>
     <form id="record">
       <fieldset><legend>糸引き</legend><label><input type="radio" name="string" value="0">なし</label><label><input type="radio" name="string" value="1">少し</label><label><input type="radio" name="string" value="2">多い</label></fieldset>
       <fieldset><legend>張り出しの垂れ</legend><label><input type="radio" name="overhang" value="0">なし</label><label><input type="radio" name="overhang" value="1">少し</label><label><input type="radio" name="overhang" value="2">多い</label></fieldset>
@@ -91,12 +93,14 @@
   <p>スライス前の .3mf と Cura のファイルは読めません。.stl も読めますが、糸は少なめに出ます。</p>
   <h3>結果を見る</h3>
   <dl>
-    <dt><i class="r"></i>張り出しが「多く出る」</dt><dd>形が崩れやすい所です。サポートを付けるか、置く向きを変えます。先にこちらを直します。</dd>
-    <dt><i class="y"></i>糸が「少し出る」</dt><dd>刷ったあとに手で取れば、たいてい済みます。</dd>
-    <dt><i class="g"></i>両方「ほぼ出ない」</dt><dd>そのまま刷ってみてよさそうです。</dd>
+    <dt><i class="r"></i>赤＝危ない　<i class="y"></i>黄＝注意　<i class="g"></i>灰色＝問題なさそう</dt><dd>糸引きにも張り出しにも、同じ色を使います。どちらのことかは、右の「この条件だと」で見ます。</dd>
+    <dt>張り出しの垂れ</dt><dd>下に支えのない壁が垂れることです。長さ（mm）が大きいほど崩れやすくなります。サポート（あとで外す支え）を付けるか、置く向きを変えます。先にこちらを直します。</dd>
+    <dt>糸引き</dt><dd>ノズルが何もない所を渡るときに、細い糸が残ることです。少しなら、刷ったあとに手で取れば、たいてい済みます。</dd>
+    <dt>引き戻し</dt><dd>渡る前に、フィラメントを少し引っ込める動きです。長くすると糸が減ります。</dd>
   </dl>
   <p>「気をつける場所」を押すと、その場所へ寄ります。3D はドラッグで回せます。</p>
   <p class="warn">予想は、まだ実際の印刷と比べていない目安です。「刷った結果を記録」に残すと、少しずつ合っていきます。反りやはがれは予想しません。</p>
+  <p>ログインは要りません。ファイルも記録も、このパソコンの外には送りません。</p>
   <form method="dialog"><button type="button" id="again">画面の案内をもう一度見る</button> <button autofocus>閉じる</button></form>
 </dialog>
 <dialog id="tour" aria-labelledby="tourTitle">

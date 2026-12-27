@@ -1,11 +1,11 @@
 // はじめて開いた人への案内。画面の一部を明るく残し、吹き出しで順に説明する
 const STEPS = [
   ['.file', 'まず、ファイルを入れる', 'Bambu Studio でスライスして書き出した .gcode.3mf を選びます。いま出ているのは見本です。'],
+  ['#inputs', '刷る条件を動かす', '温度・引き戻し・ファンはファイルから入ります。湿度と日数は自分で合わせます。動かすと、すぐ下の予想と3D の色が変わります。'],
   ['#legend', '色で危ない所を見る', '赤と黄色が、うまく刷れないかもしれない所です。3D はドラッグで回せます。'],
   ['#cardDroop', '先に「張り出し」を見る', '「多く出る」なら、サポートを付けるか、置く向きを変えます。形が崩れやすいので、ここが一番大事です。'],
   ['#cardString', '次に「糸引き」を見る', '「少し出る」くらいなら、刷ったあとに手で取れば、たいてい済みます。'],
   ['#spotsBox', 'その場所へ寄る', 'ここを押すと、3D がその場所へ寄ります。'],
-  ['#inputs', '刷る条件を合わせる', '温度はファイルから入ります。湿度と、出しっぱなしの日数は自分で合わせます。'],
   ['#recordBox', '刷ったら結果を残す', '予想はまだ目安です。実際の結果を記録すると、少しずつ合っていきます。'],
 ];
 const $ = (s) => document.querySelector(s);
@@ -35,18 +35,19 @@ function unfold(on) {
   if (t.tagName === 'DETAILS' && !t.open) { t.open = true; opened = t; }
 }
 
+// 狭い画面では3D が上に固定されるので、説明する所を下端にそろえて隠れないようにする
+function reveal() { $(STEPS[at][0]).scrollIntoView({ block: innerWidth <= 1000 ? 'end' : 'nearest' }); place(); }
+
 function go(k) {
   unfold(false);
   at = k;
-  const [target, title, text] = STEPS[k];
+  const [, title, text] = STEPS[k];
   $('#bubble h2').textContent = title; $('#bubble p').textContent = text;
   $('#tourCount').textContent = `${k + 1} / ${STEPS.length}`;
   $('#tourBack').hidden = k === 0;
   $('#tourNext').textContent = k === STEPS.length - 1 ? '始める' : '次へ';
   unfold(true);
-  // 狭い画面では3D が上に固定されるので、説明する所を下端にそろえて隠れないようにする
-  $(target).scrollIntoView({ block: innerWidth <= 1000 ? 'end' : 'nearest' });
-  place(); $('#tourNext').focus();
+  reveal(); $('#tourNext').focus();
 }
 
 export function startTour() { if (!$('#tour').open) { $('#tour').showModal(); go(0); } }
@@ -56,5 +57,5 @@ export function initTour(onEnd) {
   $('#tourBack').onclick = () => go(at - 1);
   $('#tourSkip').onclick = end;
   $('#tour').onclose = () => { unfold(false); onEnd(); };
-  addEventListener('resize', place); addEventListener('scroll', place, true);
+  addEventListener('resize', () => { if ($('#tour').open) reveal(); }); addEventListener('scroll', place, true);
 }

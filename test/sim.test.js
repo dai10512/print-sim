@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { load } from '../src/load.js';
 import { analyzeGeometry } from '../src/geometry.js';
-import { evaluate, DEFAULTS, histogram, gapLogit, fitBias, suggestions, stringLevel, droopLevel } from '../src/risk.js';
+import { evaluate, clean, validRecord, DEFAULTS, histogram, gapLogit, fitBias, suggestions, stringLevel, droopLevel } from '../src/risk.js';
 import { spots } from '../src/spots.js';
 
 const run = (f, options) => {
@@ -79,3 +79,27 @@ test('サポートを付けると、垂れが大きく減り、糸は増えな�
   assert.ok(a.droop < b.droop / 5, `${a.droop} ${b.droop}`); assert.ok(a.strings < b.strings * 1.2, `${a.strings} ${b.strings}`);
 });
 test('花瓶モードでも、全部の層を読む', () => assert.ok(run('../test/fixtures/vase.gcode.3mf').tp.layers.length >= 100));
+test('X・Y を書かない1周の円も、線として読む', () => {
+  const p = load('a.gcode', gc('G2 I-10 J0 E5')), len = p.x0.reduce((a, x, i) => a + Math.hypot(p.x1[i] - x, p.y1[i] - p.y0[i]), 0);
+  assert.ok(Math.abs(len - 20 * Math.PI) < 0.2, `${len}`);
+});
+test('ファイルの引き戻しは、素材の側が nil ならプリンターの側を使う', () => {
+  const g = (t) => load('a.gcode', new TextEncoder().encode(new TextDecoder().decode(gc('G1 X70 E1')) + t).buffer).meta;
+  assert.equal(g('; filament_retraction_length = nil\n; retraction_length = 0.8\n').retract, 0.8);
+  assert.equal(g('; filament_retraction_length = 0.4\n; retraction_length = 0.8\n').retract, 0.4);
+  assert.equal(g('; filament_type = PLA;PETG\n').filament, 'PLA');
+});
+test('壊れた条件や記録が混ざっても、予想は数字のまま', () => {
+  assert.deepEqual(clean({ humidity: 'x', days: NaN, temp: 999, retract: null }), { ...DEFAULTS, temp: 280 });
+  assert.deepEqual(clean(null), DEFAULTS);
+  const bad = (hist) => ({ name: 'a', string: { result: 2, hist } }), good = bad({ '-5': 100 });
+  for (const h of [{ '-5': null }, { '-5': NaN }, { '-5': '100' }, { x: 1 }, { '-5': -1 }, null]) assert.equal(validRecord(bad(h)), false, JSON.stringify(h));
+  assert.ok(validRecord(good));
+  assert.equal(fitBias([good, bad({ '-5': NaN })], 'string'), fitBias([good], 'string'));
+});
+test('大きすぎる・数字でない座標は、理由つきで断る', () => {
+  assert.throws(() => analyzeGeometry(load('a.gcode', gc('G1 X90000 E1'))), /大きすぎ/);
+  const b = readFileSync(new URL('../samples/cube.stl', import.meta.url)), c = b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+  new DataView(c).setFloat32(84 + 12, NaN, true);
+  assert.throws(() => load('a.stl', c), /座標/);
+});

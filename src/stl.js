@@ -80,6 +80,7 @@ export function sliceTriangles(t, { layerHeight = 0.2, width = 0.42 } = {}) {
     for (let i = 0; i < t.length; i += 9) for (let k = 0; k < 3; k++) [t[i + 3 + k], t[i + 6 + k]] = [t[i + 6 + k], t[i + 3 + k]];
   }
   const size = [maxX - minX, maxY - minY, maxZ - minZ];
+  if (!size.every(Number.isFinite)) throw new Error('STL の中に、数字として読めない座標があります。書き出し直してください。');
   if (Math.max(...size) > 400) throw new Error('大きすぎます（400mm 超）。単位が mm か確かめてください。');
   const ox = 90 - (minX + maxX) / 2, oy = 90 - (minY + maxY) / 2;
   const n = Math.max(1, Math.round(size[2] / layerHeight));

@@ -98,7 +98,9 @@ export function parseGcode(text) {
     if (Z !== undefined) z = absXY ? Z : z + Z;
     let de = 0;
     if (E !== undefined) { de = relE ? E : E - e; e = relE ? e + E : E; }
-    if (X === undefined && Y === undefined) {
+    // X・Y のない弧は、元の場所へ戻る1周の円。樹脂を出すものだけを線として読む
+    const circle = (cmd === 'G2' || cmd === 'G3') && de > 0 && (I || J);
+    if (X === undefined && Y === undefined && !circle) {
       // その場での引き戻し・戻し（ノズルを上げる渦巻きの動きも、XY は元の場所に戻る）
       if (de < 0) { retracted -= de; maxRetract = Math.max(maxRetract, retracted); }
       else if (de > 0) retracted = Math.max(0, retracted - de);
@@ -125,7 +127,7 @@ export function parseGcode(text) {
   }
   tp.endLayer();
 
-  const first = (k) => (cfg[k] === undefined ? undefined : cfg[k].split(',')[0].replace(/"/g, '').trim());
+  const first = (k) => (cfg[k] === undefined ? undefined : cfg[k].split(/[,;]/)[0].replace(/"/g, '').trim());
   tp.meta = {
     source: 'gcode',
     printer: first('printer_model'),
@@ -134,6 +136,7 @@ export function parseGcode(text) {
     nozzleTemp: num(first('nozzle_temperature')),
     layerHeight: num(first('layer_height')),
     fan: num(first('overhang_fan_speed')),
+    retract: num(first('filament_retraction_length')) ?? num(first('retraction_length')), // 素材の側が nil なら、プリンターの側の値
     supports: first('enable_support') === '1',
   };
   tp.layers = tp.layers.filter((l) => l.end > l.start);

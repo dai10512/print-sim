@@ -3,13 +3,12 @@ const ready = (page, n) => page.waitForSelector(`body[data-ready="${n}"]`);
 const count = async (page, id) => +(await page.locator(`${id} p`).textContent()).match(/約(\d+)/)[1];
 test('見本を開き、条件を変えると予想が変わる', async ({ page }) => {
   const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.goto('/web/'); await ready(page, 'towers.gcode.3mf');
+  await page.goto('/'); await ready(page, 'towers.gcode.3mf');
   await page.screenshot({ path: 'tmp/01-towers-risk.png' });
   const wet = await count(page, '#cardString');
-  await page.click('#inputs summary');
   await page.locator('[name=days]').fill('14');
-  await expect(page.locator('#envText')).toContainText('14日');
-  await page.locator('[name=fan]').scrollIntoViewIfNeeded(); await expect(page.locator('#cardString')).toBeInViewport({ ratio: 0.9 }); // 条件を動かす間も予想が見える
+  await expect(page.locator('#recordEnv')).toContainText('14日');
+  await expect(page.locator('#cardString .delta')).toHaveText(/^\d+ → \d+本に増えました$/);
   await page.screenshot({ path: 'tmp/09-inputs.png' });
   await expect.poll(() => count(page, '#cardString')).toBeGreaterThan(wet);
   await page.click('[data-mode=look]'); await page.screenshot({ path: 'tmp/02-towers-look.png' });
@@ -30,7 +29,7 @@ test('見本を開き、条件を変えると予想が変わる', async ({ page 
   expect(errors).toEqual([]);
 });
 test('記録すると補正され、開き直しても残る', async ({ page }) => {
-  await page.goto('/web/'); await ready(page, 'towers.gcode.3mf');
+  await page.goto('/'); await ready(page, 'towers.gcode.3mf');
   const a = await count(page, '#cardString');
   await page.click('#recordBox summary');
   await page.check('[name=string][value="2"]'); await page.click('#record button');
@@ -41,13 +40,13 @@ test('記録すると補正され、開き直しても残る', async ({ page }) 
 });
 test('狭い画面でも、押した場所が見える', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto('/web/'); await ready(page, 'towers.gcode.3mf');
+  await page.goto('/'); await ready(page, 'towers.gcode.3mf');
   await page.locator('#spots button').first().click();
   await expect(page.locator('#view')).toBeInViewport({ ratio: 0.9 });
   await page.screenshot({ path: 'tmp/06-mobile.png' });
 });
 test('STL と、読めないファイル', async ({ page }) => {
-  await page.goto('/web/'); await ready(page, 'towers.gcode.3mf');
+  await page.goto('/'); await ready(page, 'towers.gcode.3mf');
   await page.setInputFiles('#file', 'samples/overhang.stl'); await ready(page, 'overhang.stl');
   await page.click('[data-axis=x]'); await ready(page, 'overhang.stl');
   await page.setInputFiles('#file', { name: 'a.stl', mimeType: 'x', buffer: Buffer.from('hello') });
@@ -72,16 +71,59 @@ test.describe('はじめて開いたとき', () => {
     await expect(page.locator('#tour')).toBeHidden();
   };
   test('吹き出しの案内が一度だけ出て、あとからも見られる', async ({ page }) => {
-    await page.goto('/web/'); await ready(page, 'towers.gcode.3mf');
+    await page.goto('/'); await ready(page, 'towers.gcode.3mf');
     await walk(page, 'wide');
     await page.reload(); await ready(page, 'towers.gcode.3mf'); await expect(page.locator('#tour')).toBeHidden();
     await page.click('#help'); await page.screenshot({ path: 'tmp/08-guide.png' });
     await page.click('#again'); await expect(page.locator('#tour')).toBeVisible();
     await page.keyboard.press('Escape'); await expect(page.locator('#tour')).toBeHidden();
   });
+  test('案内の途中で画面の大きさが変わっても、吹き出しが見える', async ({ page }) => {
+    await page.goto('/'); await ready(page, 'towers.gcode.3mf');
+    for (let k = 0; k < 5; k++) await page.click('#tourNext');
+    for (const [width, height] of [[390, 844], [700, 500], [1440, 900]]) {
+      await page.setViewportSize({ width, height }); await page.waitForTimeout(400);
+      await expect(page.locator('#bubble')).toBeInViewport({ ratio: 0.99 });
+    }
+  });
   test('狭い画面でも案内が隠れない', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
-    await page.goto('/web/'); await ready(page, 'towers.gcode.3mf');
+    await page.goto('/'); await ready(page, 'towers.gcode.3mf');
     await walk(page, 'narrow');
   });
+});
+test('条件と予想が、小さめのパソコンの画面でも一度に見える', async ({ page }) => {
+  for (const [w, h] of [[1440, 900], [1280, 720]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/'); await ready(page, 'towers.gcode.3mf');
+    for (const q of ['[name=temp]', '[name=fan]', '#cardDroop', '#cardString']) await expect(page.locator(q)).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: `tmp/10-${w}.png` });
+  }
+});
+test('試した対策は、別のファイルにも次の起動にも持ち越さない', async ({ page }) => {
+  await page.goto('/'); await ready(page, 'towers.gcode.3mf');
+  const days = page.locator('[name=days]');
+  await page.locator('#tips button', { hasText: '乾かす' }).click();
+  await expect(days).toHaveValue('0'); await expect(page.locator('#trying')).toContainText('乾かす');
+  await page.selectOption('#sample', 'bridge.gcode.3mf'); await ready(page, 'bridge.gcode.3mf');
+  await expect(days).toHaveValue('3'); await expect(page.locator('#trying')).toBeHidden();
+});
+test('続けて選んだら、あとから選んだほうが残る', async ({ page }) => {
+  await page.route('**/samples/overhang.gcode.3mf', async (r) => { await new Promise((k) => setTimeout(k, 1500)); await r.continue(); });
+  await page.goto('/'); await ready(page, 'towers.gcode.3mf');
+  await page.selectOption('#sample', 'overhang.gcode.3mf'); await page.selectOption('#sample', 'cube.stl'); await ready(page, 'cube.stl');
+  await page.waitForTimeout(2500);
+  await expect(page.locator('#info')).toContainText('cube.stl'); await expect(page.locator('#sample')).toHaveValue('cube.stl');
+});
+test('保存した条件が壊れていても、保存できなくても動く', async ({ page }) => {
+  await page.addInitScript(() => { try { localStorage.setItem('print-sim-env', '{"humidity":"x","days":null}'); } catch {} Storage.prototype.setItem = () => { throw new Error('満杯'); }; });
+  await page.goto('/'); await ready(page, 'towers.gcode.3mf');
+  expect(await count(page, '#cardString')).toBeGreaterThan(0);
+  await page.locator('[name=days]').fill('14'); await expect(page.locator('#cardString .delta')).toContainText('増えました');
+});
+test('場所へ寄ったあと、全体に戻せる', async ({ page }) => {
+  await page.goto('/'); await ready(page, 'towers.gcode.3mf');
+  await page.selectOption('#sample', 'overhang.gcode.3mf'); await ready(page, 'overhang.gcode.3mf');
+  await page.locator('#spots button').first().click(); await page.click('#whole');
+  await expect(page.locator('#layerText')).toContainText('80 / 80'); await expect(page.locator('#whole')).toBeHidden();
 });

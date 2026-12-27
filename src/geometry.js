@@ -12,6 +12,7 @@ export function analyzeGeometry(tp, onProgress = () => {}) {
     minY = Math.min(minY, tp.y0[i], tp.y1[i]); maxY = Math.max(maxY, tp.y0[i], tp.y1[i]);
   }
   minX -= MARGIN; minY -= MARGIN; maxX += MARGIN; maxY += MARGIN;
+  if (!(Math.max(maxX - minX, maxY - minY) < 1000)) throw new Error('印刷の範囲が大きすぎます（1m 超）。ファイルの座標を確かめてください。');
   const area = (maxX - minX) * (maxY - minY);
   const cell = Math.min(0.2, Math.max(0.1, Math.sqrt((area * tp.layers.length) / 6e8) ));
   const W = Math.ceil((maxX - minX) / cell), H = Math.ceil((maxY - minY) / cell);
@@ -155,6 +156,11 @@ export function analyzeGeometry(tp, onProgress = () => {}) {
       markSpans(tp, layer, unsupported, span);
     }
 
+    // サポートは本体と違う高さで刷られることがある。サポートだけの層は「下の層」にせず、移動も下の本体の形で判定する
+    let body = !!layer.solid;
+    for (let i = layer.start; i < layer.end && !body; i++) body = tp.feat[i] !== F.SUPPORT;
+    const shape = body ? cur : prev;
+
     for (const t of layer.travels) {
       // サポートどうしの間に残る糸は、サポートと一緒に外れるので数えない
       if (t.at > layer.start && t.at < layer.end && tp.feat[t.at - 1] === F.SUPPORT && tp.feat[t.at] === F.SUPPORT) continue;
@@ -171,7 +177,7 @@ export function analyzeGeometry(tp, onProgress = () => {}) {
         for (let j = 1; j <= m; j++) {
           const x = p[i - 2] + ((p[i] - p[i - 2]) * j) / m, y = p[i - 1] + ((p[i + 1] - p[i - 1]) * j) / m;
           const gx = Math.floor((x - minX) / cell), gy = Math.floor((y - minY) / cell);
-          const air = gx < 0 || gy < 0 || gx >= W || gy >= H || cur[gy * W + gx] === AIR;
+          const air = gx < 0 || gy < 0 || gx >= W || gy >= H || shape[gy * W + gx] === AIR;
           if (air) { if (!run) run = { x: lx, y: ly, len: 0 }; run.len += len / m; }
           lx = x; ly = y;
           if (!air) close();
@@ -180,9 +186,6 @@ export function analyzeGeometry(tp, onProgress = () => {}) {
       // 移動の終わりが壁の縁なら、そこに糸がつく
       close();
     }
-    // サポートは本体と違う高さで刷られることがある。サポートだけの層は「下の層」にしない
-    let body = !!layer.solid;
-    for (let i = layer.start; i < layer.end && !body; i++) body = tp.feat[i] !== F.SUPPORT;
     if (body) [cur, prev] = [prev, cur];
   });
   return { unsupported, span, gaps, cell, bounds: [minX + MARGIN, minY + MARGIN, maxX - MARGIN, maxY - MARGIN] };
