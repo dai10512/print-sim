@@ -89,10 +89,10 @@ function update() {
   card('#cardDroop', droopLevel(result.droop), `垂れそうな壁は、のべ約${Math.round(result.droop)}mm`);
   const tips = suggestions(model, segLen, s, bias);
   const unit = { strings: (v) => `糸 約${Math.round(v)}本`, droop: (v) => `垂れ 約${Math.round(v)}mm` };
-  const needShape = droopLevel(result.droop) > 0;
+  const needShape = droopLevel(result.droop) > 0, sup = model.meta.supports;
   $('#tips').replaceChildren(
     ...tips.map((t) => item(t.label, `${unit[t.kind](t.from)} → ${unit[t.kind](t.to)}。押すと条件に入れます`, () => { undo ??= { ...s }; Object.assign(s, t.patch); save(); syncInputs(); update(); })),
-    ...(needShape ? [plain('張り出しは、向きを変えるかサポートを付けるのが一番効きます。')] : []),
+    ...(needShape ? [plain(sup ? '残りの張り出しは、向きを変えるか、サポートの範囲を広げると減ります。' : '張り出しは、向きを変えるかサポートを付けるのが一番効きます。')] : []),
     ...(!tips.length && !needShape ? [plain('このままで大丈夫そうです。')] : []),
   );
   $('#undo').hidden = !undo;

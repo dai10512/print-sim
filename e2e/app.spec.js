@@ -16,6 +16,10 @@ test('見本を開き、条件を変えると予想が変わる', async ({ page 
   await page.selectOption('#sample', 'overhang.gcode.3mf'); await ready(page, 'overhang.gcode.3mf');
   await page.screenshot({ path: 'tmp/03-overhang.png' });
   await page.locator('#spots button').first().click(); await page.screenshot({ path: 'tmp/04-spot.png' });
+  const bare = await count(page, '#cardDroop');
+  await page.selectOption('#sample', 'overhang-support.gcode.3mf'); await ready(page, 'overhang-support.gcode.3mf');
+  expect(await count(page, '#cardDroop')).toBeLessThan(bare / 5);
+  await page.screenshot({ path: 'tmp/07-support.png' });
   await page.selectOption('#sample', 'bridge.gcode.3mf'); await ready(page, 'bridge.gcode.3mf');
   await page.click('[data-mode=look]'); await page.screenshot({ path: 'tmp/05-bridge-look.png' });
   expect(errors).toEqual([]);

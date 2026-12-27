@@ -56,3 +56,26 @@ test('壊れたファイルは、理由つきで断る', () => {
   const buf = (t) => new TextEncoder().encode(t).buffer;
   for (const n of ['a.stl', 'a.gcode', 'a.3mf', 'a.txt']) assert.throws(() => load(n, buf('hello')), /[ぁ-ん]/);
 });
+test('面の向きが裏返った STL でも、同じ予想になる', () => {
+  const b = readFileSync(new URL('../samples/overhang.stl', import.meta.url));
+  const dv = new DataView(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  for (let o = 84; o < dv.byteLength; o += 50) for (let k = 0; k < 12; k += 4) { const v = dv.getFloat32(o + 24 + k, true); dv.setFloat32(o + 24 + k, dv.getFloat32(o + 36 + k, true), true); dv.setFloat32(o + 36 + k, v, true); }
+  const tp = load('a.stl', dv.buffer), g = analyzeGeometry(tp);
+  const d = evaluate(g, tp.x0.map((x, i) => Math.hypot(tp.x1[i] - x, tp.y1[i] - tp.y0[i])), DEFAULTS).droop, want = at(run('overhang.stl')).droop;
+  assert.ok(Math.abs(d - want) < want * 0.05, `${d} ${want}`);
+});
+const gc = (body, name = 'Outer wall') => new TextEncoder().encode(`M83\n; CHANGE_LAYER\n; Z_HEIGHT: 0.2\n; LAYER_HEIGHT: 0.2\n; FEATURE: ${name}\nG1 X60 Y50 F3000\n${body}\n`).buffer;
+test('半径で書かれた弧は、中心で書かれた弧と同じ長さになる', () => {
+  const total = (t) => { const p = load('a.gcode', gc(t)); return p.x0.reduce((a, x, i) => a + Math.hypot(p.x1[i] - x, p.y1[i] - p.y0[i]), 0); };
+  for (const [r, ij] of [['G3 X50 Y60 R10 E1', 'G3 X50 Y60 I-10 J0 E1'], ['G2 X50 Y60 R-10 E1', 'G2 X50 Y60 I-10 J0 E1'], ['G2 X50 Y60 R10 E1', 'G2 X50 Y60 I0 J10 E1']]) assert.ok(Math.abs(total(r) - total(ij)) < 0.05, `${r}: ${total(r)} ${total(ij)}`);
+});
+test('ほかのスライサー：PrusaSlicer は読み、読めないものは断る', () => {
+  assert.equal(load('a.gcode', gc('G1 X70 E1', 'External perimeter')).feat[0], 0);
+  assert.throws(() => load('a.gcode', gc('G1 X70 E1', 'Mystery')), /外側の壁/);
+  assert.throws(() => load('a.gcode', new TextEncoder().encode(';LAYER:0\n;TYPE:WALL-OUTER\nG1 X1 Y1 E1\n').buffer), /Cura/);
+});
+test('サポートを付けると、垂れが大きく減り、糸は増えない', () => {
+  const a = at(run('overhang-support.gcode.3mf')), b = at(overhang);
+  assert.ok(a.droop < b.droop / 5, `${a.droop} ${b.droop}`); assert.ok(a.strings < b.strings * 1.2, `${a.strings} ${b.strings}`);
+});
+test('花瓶モードでも、全部の層を読む', () => assert.ok(run('../test/fixtures/vase.gcode.3mf').tp.layers.length >= 100));

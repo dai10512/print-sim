@@ -69,6 +69,16 @@ export function sliceTriangles(t, { layerHeight = 0.2, width = 0.42 } = {}) {
     minY = Math.min(minY, t[i + 1]); maxY = Math.max(maxY, t[i + 1]);
     minZ = Math.min(minZ, t[i + 2]); maxZ = Math.max(maxZ, t[i + 2]);
   }
+  // 面の向きがすべて裏返った STL は、体積が負になる。表に直してから使う
+  let vol = 0;
+  for (let i = 0; i < t.length; i += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = [t[i] - minX, t[i + 1] - minY, t[i + 2] - minZ, t[i + 3] - minX, t[i + 4] - minY, t[i + 5] - minZ, t[i + 6] - minX, t[i + 7] - minY, t[i + 8] - minZ];
+    vol += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
+  }
+  if (vol < 0) {
+    t = t.slice();
+    for (let i = 0; i < t.length; i += 9) for (let k = 0; k < 3; k++) [t[i + 3 + k], t[i + 6 + k]] = [t[i + 6 + k], t[i + 3 + k]];
+  }
   const size = [maxX - minX, maxY - minY, maxZ - minZ];
   if (Math.max(...size) > 400) throw new Error('大きすぎます（400mm 超）。単位が mm か確かめてください。');
   const ox = 90 - (minX + maxX) / 2, oy = 90 - (minY + maxY) / 2;

@@ -17,10 +17,10 @@ export function analyzeGeometry(tp, onProgress = () => {}) {
   const W = Math.ceil((maxX - minX) / cell), H = Math.ceil((maxY - minY) / cell);
   const EMPTY = 0, SOLID = 1, WALL = 2, AIR = 3;
   let cur = new Uint8Array(W * H), prev = new Uint8Array(W * H);
-  const supportAt = new Int32Array(W * H).fill(-100);
+  const supportAt = new Float32Array(W * H).fill(-100);
   const stack = new Int32Array(W * H);
 
-  const stamp = (i, v, li) => {
+  const stamp = (i, v, z) => {
     const r = (tp.w[i] / 2) / cell;
     const ax = (tp.x0[i] - minX) / cell, ay = (tp.y0[i] - minY) / cell;
     const bx = (tp.x1[i] - minX) / cell, by = (tp.y1[i] - minY) / cell;
@@ -41,7 +41,7 @@ export function analyzeGeometry(tp, onProgress = () => {}) {
         const ex = cx - ax - s * dx, ey = cy - ay - s * dy;
         if (ex * ex + ey * ey > r * r) continue;
         const k = y * W + x;
-        if (v === -1) supportAt[k] = li;
+        if (v === -1) supportAt[k] = z;
         else if (cur[k] < v) cur[k] = v;
       }
     }
@@ -107,8 +107,8 @@ export function analyzeGeometry(tp, onProgress = () => {}) {
       cur.fill(EMPTY);
       for (let i = layer.start; i < layer.end; i++) {
         const f = tp.feat[i];
-        if (f === F.SUPPORT) stamp(i, -1, li);
-        else stamp(i, f === F.OUTER ? WALL : SOLID, li);
+        if (f === F.SUPPORT) stamp(i, -1, layer.z);
+        else stamp(i, f === F.OUTER ? WALL : SOLID);
       }
       markAir();
     }
@@ -133,7 +133,7 @@ export function analyzeGeometry(tp, onProgress = () => {}) {
         const w = tp.w[i], at = (grid, x, y) => grid[Math.floor((y - minY) / cell) * W + Math.floor((x - minX) / cell)];
         const supported = (x, y) => {
           const k = Math.floor((y - minY) / cell) * W + Math.floor((x - minX) / cell);
-          return k >= 0 && k < prev.length && (prev[k] !== AIR || li - supportAt[k] <= 3);
+          return k >= 0 && k < prev.length && (prev[k] !== AIR || layer.z - supportAt[k] <= 0.65);
         };
         // 空気の側の縁から内側へ、支えに当たるまでの距離を線の幅で割る
         let sum = 0;
@@ -156,6 +156,8 @@ export function analyzeGeometry(tp, onProgress = () => {}) {
     }
 
     for (const t of layer.travels) {
+      // サポートどうしの間に残る糸は、サポートと一緒に外れるので数えない
+      if (t.at > layer.start && t.at < layer.end && tp.feat[t.at - 1] === F.SUPPORT && tp.feat[t.at] === F.SUPPORT) continue;
       const p = t.points;
       const STEP = 0.1;
       let run = null, lx = p[0], ly = p[1];
@@ -178,7 +180,10 @@ export function analyzeGeometry(tp, onProgress = () => {}) {
       // 移動の終わりが壁の縁なら、そこに糸がつく
       close();
     }
-    [cur, prev] = [prev, cur];
+    // サポートは本体と違う高さで刷られることがある。サポートだけの層は「下の層」にしない
+    let body = !!layer.solid;
+    for (let i = layer.start; i < layer.end && !body; i++) body = tp.feat[i] !== F.SUPPORT;
+    if (body) [cur, prev] = [prev, cur];
   });
   return { unsupported, span, gaps, cell, bounds: [minX + MARGIN, minY + MARGIN, maxX - MARGIN, maxY - MARGIN] };
 }
