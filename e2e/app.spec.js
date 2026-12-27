@@ -59,8 +59,8 @@ test.describe('はじめて開いたとき', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   // 吹き出しが画面の中にあり、説明している所を隠していないこと
   const walk = async (page, tag) => {
-    for (let k = 1; k <= 8; k++) {
-      await expect(page.locator('#tourCount')).toHaveText(`${k} / 8`);
+    for (let k = 1; k <= 9; k++) {
+      await expect(page.locator('#tourCount')).toHaveText(`${k} / 9`);
       await page.waitForTimeout(300);
       await page.screenshot({ path: `tmp/tour-${tag}-${k}.png` });
       const r = await page.locator('#ring').boundingBox(), b = await page.locator('#bubble').boundingBox(), v = page.viewportSize();
@@ -172,14 +172,31 @@ test('印刷の様子では、プリンター本体も動き、消せて、選�
 
 test('STL では、支えが要りそうな所を挙げ、押すとその層へ移る', async ({ page }) => {
   await page.goto('/'); await ready(page, 'towers.gcode.3mf');
-  await expect(page.locator('#support')).toContainText('調べていません');
+  await expect(page.locator('#support button')).toHaveCount(0);
   await page.setInputFiles('#file', 'samples/bridge.stl'); await ready(page, 'bridge.stl');
   await expect(page.locator('#support button')).toHaveCount(1);
   await expect(page.locator('#support')).toContainText('広い天井');
   const all = await page.locator('#layerText').textContent();
   await page.locator('#support button').click();
   await expect(page.locator('#layerText')).not.toHaveText(all);
-  await page.locator('#supportBox').scrollIntoViewIfNeeded(); await page.screenshot({ path: 'tmp/20-support.png' });
+  await page.locator('#spotsBox').scrollIntoViewIfNeeded(); await page.screenshot({ path: 'tmp/20-support.png' });
   await page.selectOption('#sample', 'cube.stl'); await ready(page, 'cube.stl');
-  await expect(page.locator('#support')).toContainText('見つかりません');
+  await expect(page.locator('#support button')).toHaveCount(0);
+  await expect(page.locator('#need')).toContainText('支えなしで刷れそう');
+});
+
+test('支えが要るかどうかを、3D の上で警告する', async ({ page }) => {
+  await page.goto('/'); await ready(page, 'towers.gcode.3mf');
+  const need = page.locator('#need');
+  await expect(need).toHaveAttribute('data-level', '0'); await expect(need.locator('button')).toBeHidden();
+  await page.selectOption('#sample', 'overhang.gcode.3mf'); await ready(page, 'overhang.gcode.3mf');
+  await expect(need).toContainText('支えが必要そう');
+  await page.selectOption('#sample', 'overhang-support.gcode.3mf'); await ready(page, 'overhang-support.gcode.3mf');
+  await expect(need).toContainText('足りていそう'); await page.screenshot({ path: 'tmp/21-need-support.png' });
+  await page.setInputFiles('#file', 'samples/bridge.stl'); await ready(page, 'bridge.stl');
+  await expect(need).toContainText('広い天井 1か所');
+  await page.screenshot({ path: 'tmp/22-need.png' });
+  const all = await page.locator('#layerText').textContent();
+  await need.locator('button').click(); await expect(page.locator('#layerText')).not.toHaveText(all);
+  await page.setViewportSize({ width: 390, height: 800 }); await page.screenshot({ path: 'tmp/23-need-narrow.png' });
 });

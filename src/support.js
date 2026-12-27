@@ -1,11 +1,18 @@
 // 下に何もない所（宙に浮いて始まる所・広い天井・片側だけで支える出っぱり）を、層ごとの中身の形から見つける。
-// 輪郭のある STL だけが対象。スライス済みのファイルは、スライサーがサポートを決めたあとなので見ない。
+// 輪郭のある STL だけが対象。スライス済みのファイルは、下の wallNeeds で外側の壁から見る。
 const CELL = 0.25;
 const TOL = 0.3; // 下の層からこれだけはみ出しても、支えがあるとみなす（mm）
 const MIN_AREA = 0.5; // これより小さい所は挙げない（mm²）
 const REACH = 1; // 1層でここまでのはみ出しは、ふつうの傾斜とみなす（mm）
 // 支えなしで渡せる目安（mm）。公式の数字ではなく、一般に言われる値を控えめに置いた仮の値
 export const LIMIT = { bridge: 10, ledge: 2 };
+
+// 1つの順に並べる：宙に浮く所を先に、あとは大きい順
+export function supportNeeds(tp, geo) {
+  const sliced = tp.meta.source !== 'stl';
+  const list = [...(sliced ? [] : findSupportNeeds(tp.layers)), ...wallNeeds(tp, geo, sliced)];
+  return list.sort((a, b) => (b.kind === 'island') - (a.kind === 'island') || b.size / (HEAVY[b.kind] || 1) - a.size / (HEAVY[a.kind] || 1));
+}
 
 export function findSupportNeeds(layers) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -111,8 +118,46 @@ export function findSupportNeeds(layers) {
     f.box = [Math.min(f.box[0], o.box[0]), Math.min(f.box[1], o.box[1]), Math.max(f.box[2], o.box[2]), Math.max(f.box[3], o.box[3])];
     if (o.size > f.size) Object.assign(f, { size: o.size, x: o.x, y: o.y, z: o.z, layer: o.layer });
   }
-  const rank = { island: 0, ledge: 1, bridge: 1 };
   return out.filter((o) => o.kind === 'island' || o.size > LIMIT[o.kind])
-    .sort((a, b) => rank[a.kind] - rank[b.kind] || b.area - a.area)
     .map(({ box, last, ...o }) => o);
+}
+
+// 外側の壁から見つける分。急な斜面（高さ 2mm 以上続くもの）は、どのファイルでも見る。
+// スライス済みのファイルは中身の形が分からないので、長い橋と、下に何もない壁もここで拾う
+export function wallNeeds(tp, geo, sliced) {
+  const out = [];
+  const scan = (kind, hit, enough, size) => {
+    let run = null;
+    const close = () => { if (run && size(run) >= enough) out.push({ kind, layer: run.layer, z: tp.layers[run.layer].z, size: size(run), area: run.length, x: run.x, y: run.y }); run = null; };
+    tp.layers.forEach((l, li) => {
+      let length = 0, worst = -1, max = 0;
+      for (let i = l.start; i < l.end; i++) {
+        if (!hit(i)) continue;
+        length += Math.hypot(tp.x1[i] - tp.x0[i], tp.y1[i] - tp.y0[i]);
+        const v = kind === 'bridge' ? geo.span[i] : geo.unsupported[i];
+        if (v > max) { max = v; worst = i; }
+      }
+      if (length <= 1) return close();
+      run ??= { from: l.z - l.h, length: 0, max: 0 };
+      run.to = l.z; run.length += length;
+      if (max > run.max) Object.assign(run, { max, layer: li, x: (tp.x0[worst] + tp.x1[worst]) / 2, y: (tp.y0[worst] + tp.y1[worst]) / 2 });
+    });
+    close();
+  };
+  scan('slope', (i) => geo.unsupported[i] > 0.8 && !geo.span[i], 2, (r) => r.to - r.from);
+  if (sliced) {
+    scan('bridge', (i) => geo.span[i] > LIMIT.bridge, LIMIT.bridge, (r) => r.max);
+    scan('wall', (i) => geo.unsupported[i] >= 3 && !geo.span[i], 5, (r) => r.length);
+  }
+  return out;
+}
+
+// 支え（サポート）が要るかどうかの結論。level：0＝なしでよさそう、1＝あったほうがよい、2＝必要そう
+// 境目（mm）は、実機と比べていない仮の値。宙に浮く所は、大きさによらず必要とみなす
+const HEAVY = { island: 0, ledge: 5, bridge: 20, slope: 5, wall: 30 };
+export const NAMES = { island: '宙に浮く所', ledge: '出っぱり', wall: '下に何もない壁', slope: '急な斜面', bridge: '広い天井' };
+export function supportVerdict(list, supports = false) {
+  const level = list.some((o) => o.size >= HEAVY[o.kind]) ? 2 : list.length ? 1 : 0;
+  const reason = Object.entries(NAMES).map(([k, t]) => [t, list.filter((o) => o.kind === k).length]).filter(([, n]) => n).map(([t, n]) => `${t} ${n}か所`).join('・');
+  return { level, reason, title: supports ? (level ? 'サポートを足したほうがよさそうです' : 'いまのサポートで足りていそうです') : ['支えなしで刷れそうです', '支えがあったほうがよさそうです', 'このままだと、支えが必要そうです'][level] };
 }

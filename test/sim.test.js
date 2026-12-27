@@ -5,7 +5,7 @@ import { load } from '../src/load.js';
 import { analyzeGeometry } from '../src/geometry.js';
 import { evaluate, clean, validRecord, DEFAULTS, histogram, gapLogit, fitBias, suggestions, stringLevel, droopLevel } from '../src/risk.js';
 import { spots } from '../src/spots.js';
-import { findSupportNeeds } from '../src/support.js';
+import { findSupportNeeds, supportNeeds, supportVerdict } from '../src/support.js';
 
 const run = (f, options) => {
   const b = readFileSync(new URL(`../samples/${f}`, import.meta.url));
@@ -129,4 +129,15 @@ test('支えが要る所：浮いた箱・出っぱり・広い天井を見分�
 test('支えが要る所：見本の門は天井を1か所、箱と塔は0か所', () => {
   assert.deepEqual(findSupportNeeds(run('bridge.stl').tp.layers).map((o) => o.kind), ['bridge']);
   for (const f of ['cube.stl', 'towers.stl']) assert.equal(findSupportNeeds(run(f).tp.layers).length, 0, f);
+});
+test('支えが要るかの結論：見本ごとに、必要・足りている・不要を見分ける', () => {
+  const lv = (f) => { const { tp, geo } = run(f), l = supportNeeds(tp, geo); return [supportVerdict(l, tp.meta.supports).level, ...new Set(l.map((o) => o.kind))].join(); };
+  assert.equal(lv('towers.gcode.3mf'), '0'); assert.equal(lv('cube.stl'), '0');
+  assert.equal(lv('overhang.gcode.3mf'), '2,slope'); assert.equal(lv('overhang.stl'), '2,slope');
+  assert.equal(lv('overhang-support.gcode.3mf'), '0');
+  assert.equal(lv('bridge.gcode.3mf'), '2,bridge'); assert.equal(lv('bridge.stl'), '2,bridge');
+});
+test('支えが要るかの結論：大きさで、必要と、あったほうがよいを分ける', () => {
+  const lv = (kind, size) => supportVerdict([{ kind, size }]).level;
+  assert.equal(lv('island', 0), 2); assert.equal(lv('ledge', 3), 1); assert.equal(lv('ledge', 6), 2); assert.equal(lv('bridge', 12), 1); assert.equal(lv('bridge', 37), 2);
 });

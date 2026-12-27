@@ -32,7 +32,7 @@ export function spots(m, segLen, r, need = {}, max = 5) {
     ...c,
     // 張り出しは、まとまりの真ん中だと部品の内側を指すので、いちばん危ない線そのものを指す
     ...(c.kind === 'droop' ? { x: c.at[0], y: c.at[1], z: c.at[2] } : {}),
-    title: `高さ ${m.layers[c.layer].z.toFixed(1)}mm・${{ string: '糸引き', bridge: '長い橋', droop: '張り出し' }[c.kind]}`,
-    note: c.kind === 'string' ? `約${Math.round(c.weight)}本。最長 ${c.size.toFixed(0)}mm のすき間` : c.kind === 'bridge' ? `支えのない長さ ${c.size.toFixed(0)}mm` : c.size >= 3 ? '下に支えがほとんどありません' : `下の層から線の幅の${c.size.toFixed(1)}倍はみ出し（垂直から約${Math.round((Math.atan2(c.size * 0.42, m.layers[c.layer].h) * 180) / Math.PI)}°）`,
+    title: { string: '糸引き', bridge: '長い橋', droop: '張り出し' }[c.kind],
+    note: c.kind === 'string' ? `約${Math.round(c.weight)}本。最長 ${c.size.toFixed(0)}mm のすき間` : c.kind === 'bridge' ? `支えのない長さ ${c.size.toFixed(0)}mm` : c.size >= 3 ? '下に支えがほとんどない線があります' : `下の層から線の幅の${c.size.toFixed(1)}倍はみ出し（垂直から約${Math.round((Math.atan2(c.size * 0.42, m.layers[c.layer].h) * 180) / Math.PI)}°）`,
   }));
 }
