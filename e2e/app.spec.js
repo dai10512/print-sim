@@ -11,6 +11,8 @@ test('見本を開き、条件を変えると予想が変わる', async ({ page 
   await page.click('[data-mode=look]'); await page.screenshot({ path: 'tmp/02-towers-look.png' });
   await page.click('[data-mode=risk]'); await page.locator('#tips button').first().click();
   await expect.poll(() => count(page, '#cardString')).toBeLessThan(wet);
+  const wetter = await page.locator('[name=days]').inputValue();
+  await page.click('#undo'); await expect(page.locator('[name=days]')).toHaveValue('14'); await page.locator('[name=days]').fill(wetter);
   await page.selectOption('#sample', 'overhang.gcode.3mf'); await ready(page, 'overhang.gcode.3mf');
   await page.screenshot({ path: 'tmp/03-overhang.png' });
   await page.locator('#spots button').first().click(); await page.screenshot({ path: 'tmp/04-spot.png' });
@@ -27,10 +29,20 @@ test('記録すると補正され、開き直しても残る', async ({ page }) 
   expect(await count(page, '#cardString')).toBeGreaterThan(a);
   await page.click('#records button'); expect(await count(page, '#cardString')).toBe(a);
 });
+test('狭い画面でも、押した場所が見える', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/web/'); await ready(page, 'towers.gcode.3mf');
+  await page.locator('#spots button').first().click();
+  await expect(page.locator('#view')).toBeInViewport({ ratio: 0.9 });
+  await page.screenshot({ path: 'tmp/06-mobile.png' });
+});
 test('STL と、読めないファイル', async ({ page }) => {
   await page.goto('/web/'); await ready(page, 'towers.gcode.3mf');
   await page.setInputFiles('#file', 'samples/overhang.stl'); await ready(page, 'overhang.stl');
   await page.click('[data-axis=x]'); await ready(page, 'overhang.stl');
   await page.setInputFiles('#file', { name: 'a.stl', mimeType: 'x', buffer: Buffer.from('hello') });
-  await expect(page.locator('#status')).toContainText('読めません');
+  await expect(page.locator('#status')).toContainText('いま表示しているのは overhang.stl');
+  await page.click('h1'); await expect(page.locator('#status')).toBeHidden();
+  await expect(page.locator('#info')).toContainText('overhang.stl');
+  await page.click('#upright'); await expect(page.locator('#upright')).toBeHidden();
 });

@@ -11,7 +11,7 @@ const valid = (r) => r && typeof r === 'object' && typeof r.name === 'string' &&
 let records = read(KEY, []); if (!Array.isArray(records)) records = []; records = records.filter(valid);
 let s = { ...DEFAULTS, ...read(ENV, {}) };
 let model = null, segLen = null, result = null, look = false, bias = { string: 0, overhang: 0 };
-let source = null, job = 0, worker = null;
+let source = null, asked = null, undo = null, job = 0, worker = null;
 
 const status = (t) => { $('#status').hidden = !t; $('#status').textContent = t ?? ''; };
 
@@ -20,14 +20,20 @@ function open(name, buffer, rotate = '') {
   worker?.terminate();
   worker = new Worker('dist/worker.js', { type: 'module' });
   const id = ++job;
-  source = { name, buffer, rotate };
-  $('#rotate').hidden = !name.toLowerCase().endsWith('.stl');
+  asked = { name, buffer, rotate };
   worker.onerror = () => status('計算が途中で止まりました。ファイルが大きすぎるかもしれません。');
   worker.onmessage = ({ data }) => {
     if (data.id !== job) return;
-    if (data.error) { status(data.error); return; }
+    if (data.error) {
+      status(source ? `${data.error} いま表示しているのは ${source.name} のままです。` : data.error);
+      if (source) document.body.dataset.ready = source.name;
+      return;
+    }
     if (!data.result) { status(`${data.step}（${Math.round(data.progress * 100)}%）`); return; }
-    model = data.result;
+    model = data.result; source = asked; undo = null;
+    $('#rotate').hidden = !name.toLowerCase().endsWith('.stl');
+    $('#upright').hidden = !rotate;
+    if (![...$('#sample').options].some((o) => o.value === name)) $('#sample').value = '';
     segLen = Float32Array.from(model.x0, (x, i) => Math.hypot(model.x1[i] - x, model.y1[i] - model.y0[i]));
     const m = model.meta;
     if (m.nozzleTemp) s.temp = m.nozzleTemp;
@@ -85,12 +91,13 @@ function update() {
   const unit = { strings: (v) => `糸 約${Math.round(v)}本`, droop: (v) => `垂れ 約${Math.round(v)}mm` };
   const needShape = droopLevel(result.droop) > 0;
   $('#tips').replaceChildren(
-    ...tips.map((t) => item(t.label, `${unit[t.kind](t.from)} → ${unit[t.kind](t.to)}。押すと条件に入れます`, () => { Object.assign(s, t.patch); save(); syncInputs(); update(); })),
+    ...tips.map((t) => item(t.label, `${unit[t.kind](t.from)} → ${unit[t.kind](t.to)}。押すと条件に入れます`, () => { undo ??= { ...s }; Object.assign(s, t.patch); save(); syncInputs(); update(); })),
     ...(needShape ? [plain('張り出しは、向きを変えるかサポートを付けるのが一番効きます。')] : []),
     ...(!tips.length && !needShape ? [plain('このままで大丈夫そうです。')] : []),
   );
+  $('#undo').hidden = !undo;
   const list = spots(model, segLen, result);
-  $('#spots').replaceChildren(...(list.length ? list.map((p) => item(p.title, p.note, () => { stop(); $('#layer').value = p.layer + 1; showLayer(); viewer.focus(p.x, p.y, p.z); })) : [plain('目立つ場所はありません。')]));
+  $('#spots').replaceChildren(...(list.length ? list.map((p) => item(p.title, p.note, () => { stop(); $('#layer').value = p.layer + 1; showLayer(); viewer.focus(p.x, p.y, p.z); $('#stage').scrollIntoView({ block: 'nearest' }); })) : [plain('目立つ場所はありません。')]));
   viewer.paint(result, look);
   renderRecords();
 }
@@ -119,17 +126,16 @@ $('#play').onclick = () => {
 $('#layer').oninput = () => { if (model) { stop(); showLayer(); } };
 
 const save = () => localStorage.setItem(ENV, JSON.stringify({ humidity: s.humidity, days: s.days }));
-for (const el of document.querySelectorAll('#inputs input')) el.oninput = () => { s[el.name] = +el.value; save(); syncInputs(); later(); };
+for (const el of document.querySelectorAll('#inputs input')) el.oninput = () => { undo = null; s[el.name] = +el.value; save(); syncInputs(); later(); };
 for (const b of document.querySelectorAll('#mode button')) b.onclick = () => {
   look = b.dataset.mode === 'look';
   document.querySelectorAll('#mode button').forEach((x) => x.setAttribute('aria-pressed', x === b));
-  $('#legend').hidden = look;
+  $('#legendRisk').hidden = look; $('#legendLook').hidden = !look;
   if (model) viewer.paint(result, look);
 };
 
 async function openFile(f) {
   if (!f) return;
-  $('#sample').value = '';
   open(f.name, await f.arrayBuffer());
 }
 $('#file').onchange = (e) => { openFile(e.target.files[0]); e.target.value = ''; };
@@ -142,7 +148,10 @@ async function openSample(name) {
   open(name, await r.arrayBuffer());
 }
 $('#sample').onchange = (e) => openSample(e.target.value);
-for (const b of document.querySelectorAll('#rotate button')) b.onclick = () => open(source.name, source.buffer, source.rotate + b.dataset.axis);
+$('#undo').onclick = () => { s = undo; undo = null; save(); syncInputs(); update(); };
+$('#upright').onclick = () => open(source.name, source.buffer);
+addEventListener('pointerdown', () => { if (document.body.dataset.ready) status(); });
+for (const b of document.querySelectorAll('#rotate [data-axis]')) b.onclick = () => open(source.name, source.buffer, source.rotate + b.dataset.axis);
 
 $('#record').onsubmit = (e) => {
   e.preventDefault();

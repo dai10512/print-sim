@@ -23,7 +23,7 @@
       <option value="cube.stl">ただの箱</option>
       <option value="" hidden>自分のファイル</option>
     </select></label>
-    <div id="rotate" class="row" hidden>置き方<span><button type="button" data-axis="x">前に倒す</button><button type="button" data-axis="y">横に倒す</button></span></div>
+    <div id="rotate" class="row" hidden>置き方<span><button type="button" data-axis="x">前に倒す</button><button type="button" data-axis="y">横に倒す</button><button type="button" id="upright" hidden>戻す</button></span></div>
     <p id="info" class="hint"></p>
     <p id="warn" class="warn" hidden></p>
   </section>
@@ -44,7 +44,7 @@
     <button type="button" data-mode="risk" aria-pressed="true">危ない場所</button>
     <button type="button" data-mode="look" aria-pressed="false">仕上がりの予想</button>
   </div>
-  <div id="legend"><i class="g"></i>問題なさそう<i class="y"></i>注意<i class="r"></i>危ない</div>
+  <div id="legend"><span id="legendRisk"><i class="g"></i>問題なさそう<i class="y"></i>注意<i class="r"></i>危ない<small>細い線は糸が残るかもしれない移動。全部が残るわけではありません</small></span><span id="legendLook" hidden>予想した本数だけ糸を描いた想像図です。位置は目安です</span></div>
   <div id="status" role="status" hidden></div>
   <div id="player">
     <button type="button" id="play">再生</button>
@@ -62,6 +62,7 @@
   <section>
     <h2>効きそうな対策</h2>
     <ul id="tips"></ul>
+    <button type="button" id="undo" hidden>対策を取り消す</button>
   </section>
   <section>
     <h2>気をつける場所</h2>

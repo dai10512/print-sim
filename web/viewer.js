@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const OK = [159, 176, 171], MID = [224, 161, 0], BAD = [209, 52, 43], INNER = [196, 203, 200], SUPPORT = [120, 150, 190];
 export const colorOf = (p) => (p < 0.25 ? OK : p < 0.6 ? MID : BAD);
+const lin = (c) => { const k = new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace); return [k.r, k.g, k.b]; };
 const hash = (i) => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const IDX = [0, 4, 1, 1, 4, 5, 1, 5, 2, 2, 5, 6, 2, 6, 3, 3, 6, 7, 3, 7, 0, 0, 7, 4];
 
@@ -72,7 +73,7 @@ export class Viewer {
     this.strings = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9 }));
     this.strings.frustumCulled = false;
     this.group.add(this.strings);
-    this.marker = new THREE.Mesh(new THREE.TorusGeometry(3, 0.25, 8, 40), new THREE.MeshBasicMaterial({ color: '#1f2624', depthTest: false }));
+    this.marker = new THREE.Mesh(new THREE.TorusGeometry(3, 0.15, 8, 40), new THREE.MeshBasicMaterial({ color: '#1f2624', depthTest: false }));
     this.marker.visible = false;
     this.group.add(this.marker);
   }
@@ -97,14 +98,15 @@ export class Viewer {
     for (let i = 0; i < n; i++) {
       const l = m.layers[this.segLayer[i]], f = m.feat[i], p = e.segP[i];
       const dx = m.x1[i] - m.x0[i], dy = m.y1[i] - m.y0[i], len = Math.hypot(dx, dy) || 1;
-      const hw = m.w[i] / 2, nx = (-dy / len) * hw, ny = (dx / len) * hw;
+      const outer = f === 0 || f === 2, bold = !look && outer && p >= 0.25 ? 2 : 1; // 危ない線は太く描いて、遠くからも見えるようにする
+      const hw = (m.w[i] / 2) * bold, nx = (-dy / len) * hw, ny = (dx / len) * hw;
       const drop = look ? p * l.h * Math.min(3, m.unsupported[i] || 1) : 0, o = i * 24;
       for (let s = 0; s < 2; s++) {
         const x = s ? m.x1[i] : m.x0[i], y = s ? m.y1[i] : m.y0[i], q = o + s * 12;
         const zm = l.z - l.h / 2 - drop * (1 + 0.6 * Math.sin(x * 0.9 + y * 1.3 + l.z * 5));
-        this.pos.set([x + nx, y + ny, zm, x, y, zm + l.h * 0.55, x - nx, y - ny, zm, x, y, zm - l.h * 0.55], q);
+        this.pos.set([x + nx, y + ny, zm, x, y, zm + l.h * 0.55 * bold, x - nx, y - ny, zm, x, y, zm - l.h * 0.55 * bold], q);
       }
-      const c = f === 6 ? SUPPORT : f === 0 || f === 2 ? (look ? OK : colorOf(p)) : INNER;
+      const c = f === 6 ? SUPPORT : outer ? (look ? OK : colorOf(p)) : INNER;
       for (let v = 0; v < 8; v++) { this.col[o + v * 3] = c[0]; this.col[o + v * 3 + 1] = c[1]; this.col[o + v * 3 + 2] = c[2]; }
     }
     for (const k of ['position', 'color']) this.mesh.geometry.attributes[k].needsUpdate = true;
@@ -114,7 +116,7 @@ export class Viewer {
     m.gaps.forEach((g, i) => {
       const p = e.gapP[i], shown = look ? hash(i) < p : p >= 0.025;
       if (shown) {
-        const c = look ? [0.35, 0.42, 0.4] : colorOf(p * 6).map((v) => v / 255);
+        const c = look ? lin([110, 122, 118]) : lin(colorOf(p * 6));
         const sag = look ? Math.min(4, g.len * 0.12) * (0.4 + hash(i + 7)) : 0;
         const at = (t) => [g.x0 + (g.x1 - g.x0) * t, g.y0 + (g.y1 - g.y0) * t, Math.max(0.1, g.z - sag * 4 * t * (1 - t))];
         const k = look ? T : 1;
@@ -141,7 +143,7 @@ export class Viewer {
   }
 
   focus(x, y, z) {
-    const d = this.camera.position.clone().sub(this.controls.target).setLength(70);
+    const d = this.camera.position.clone().sub(this.controls.target).setLength(Math.max(90, this.mesh.geometry.boundingSphere.radius * 1.6));
     this.controls.target.set(x, y, z);
     this.camera.position.copy(this.controls.target).add(d);
     this.marker.position.set(x, y, z);

@@ -4,6 +4,7 @@ export function spots(m, segLen, r, max = 5) {
   const add = (kind, layer, x, y, z, weight, size) => {
     const k = `${kind}:${Math.floor(x / 12)}:${Math.floor(y / 12)}:${Math.floor(z / 8)}`;
     const c = cells.get(k) ?? { kind, weight: 0, x: 0, y: 0, z: 0, layer: 0, size: 0 };
+    if (weight > (c.best ?? 0)) { c.best = weight; c.at = [x, y, z]; }
     c.weight += weight; c.x += x * weight; c.y += y * weight; c.z += z * weight;
     c.layer = Math.max(c.layer, layer); c.size = Math.max(c.size, size);
     cells.set(k, c);
@@ -27,6 +28,8 @@ export function spots(m, segLen, r, max = 5) {
   while (out.length < max && (s.length || d.length)) { if (d.length) out.push(d.shift()); if (s.length && out.length < max) out.push(s.shift()); }
   return out.map((c) => ({
     ...c,
+    // 張り出しは、まとまりの真ん中だと部品の内側を指すので、いちばん危ない線そのものを指す
+    ...(c.kind === 'droop' ? { x: c.at[0], y: c.at[1], z: c.at[2] } : {}),
     title: `高さ ${c.z.toFixed(0)}mm・${{ string: '糸引き', bridge: '長い橋', droop: '張り出し' }[c.kind]}`,
     note: c.kind === 'string' ? `約${Math.round(c.weight)}本。最長 ${c.size.toFixed(0)}mm のすき間` : c.kind === 'bridge' ? `支えのない長さ ${c.size.toFixed(0)}mm` : c.size >= 3 ? '下に支えがほとんどありません' : `下の層から線の幅の${c.size.toFixed(1)}倍はみ出し`,
   }));
