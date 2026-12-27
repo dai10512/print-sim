@@ -15,7 +15,7 @@
     <button type="button" data-mode="look" aria-pressed="false">仕上がりの予想</button>
   </div>
   <div id="legend"><span id="legendRisk"><i class="g"></i>問題なさそう<i class="y"></i>注意<i class="r"></i>危ない<small>細い線は糸が残るかもしれない移動。全部が残るわけではありません</small></span><span id="legendLook" hidden>予想した本数だけ糸を描いた想像図です。位置は目安です</span></div>
-  <div id="need" role="status" hidden><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><strong></strong><small></small><button type="button">場所を見る</button></div>
+  <div id="need" role="status" hidden><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><strong></strong><small></small><button type="button" aria-label="支えが要りそうな場所を見る">場所を見る</button></div>
   <div id="status" role="status" hidden></div>
   <div id="player">
     <button type="button" id="play">印刷してみる</button>
@@ -30,7 +30,7 @@
 <aside id="panel">
   <header>
     <div class="row"><h1>刷る前チェック</h1><button type="button" id="help">使い方と見方</button></div>
-    <p>A1 mini・PLA で、糸引きと張り出しの垂れを予想します。</p>
+    <p>A1 mini・PLA で、支えの要否・張り出しの垂れ・糸引きを予想。</p>
   </header>
 
   <section>
@@ -56,7 +56,7 @@
       <label title="フィラメントを乾かしてから、箱に入れずに置いた日数"><span>乾かしてから</span><input type="range" name="days" data-unit="日"><output></output></label>
     </div></div>
     <div class="group" role="group" aria-label="ノズル"><b><svg class="i" aria-hidden="true"><use href="#i-nozzle"/></svg>ノズル</b><div>
-      <label><span>温度</span><input type="range" name="temp" data-unit="℃"><output></output></label>
+      <label><span>ノズル温度</span><input type="range" name="temp" data-unit="℃"><output></output></label>
       <label title="移動の前に、フィラメントを引っ込める長さ"><span>引き戻し</span><input type="range" name="retract" step="0.1" data-unit="mm"><output></output></label>
     </div></div>
     <div class="group" role="group" aria-label="ファン"><b><svg class="i" aria-hidden="true"><use href="#i-fan"/></svg>ファン</b><div>
@@ -71,8 +71,10 @@
   </section>
   <section id="spotsBox">
     <h2><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>気をつける場所</h2>
+    <h3 id="supportHead">支えが要りそうな所（形で決まる）</h3>
     <ul id="support"></ul>
     <p class="hint" id="supportHint"></p>
+    <h3>垂れ・糸引きが出そうな所（条件で変わる）</h3>
     <ul id="spots"></ul>
   </section>
   <section>

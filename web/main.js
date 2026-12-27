@@ -102,6 +102,7 @@ const height = (p, note) => `高さ ${p.z.toFixed(1)}mm。${note}`;
 function renderSupport() {
   const list = model.support, more = list.length - SHOWN, v = supportVerdict(list, model.meta.supports), n = $('#need');
   $('#support').replaceChildren(...list.slice(0, SHOWN).map((p) => item(NAMES[p.kind], height(p, SUPPORT[p.kind](p.size)), () => goTo(p), p.kind)));
+  $('#supportHead').hidden = !list.length;
   $('#supportHint').textContent = list.length ? `${more > 0 ? `支えが要りそうな所は、ほかに${more}か所あります。` : ''}部品を分けて平らな面を下にするか、向きを変えるか、サポートを付けます。` : '';
   // 支えが要るかどうかは、3D の上にもいつも出しておく
   n.hidden = false; n.dataset.level = v.level; setIcon(n, v.level ? 'warn' : 'check');
@@ -145,6 +146,7 @@ function update(dragging = false) {
   const tips = suggestions(model, segLen, s, bias), best = tips.find((t) => t.kind === 'strings');
   const forString = [...ADVICE.string]; if (best) forString[2] += `一番効くのは「${best.label}」です。`;
   const forDroop = [...ADVICE.droop]; if (supportVerdict(model.support).level < 2) forDroop[2] = '小さな段差の下側が荒れそうです。支えが要るほどの大きさではなさそうです。';
+  if (model.meta.supports && !model.support.length) forDroop[1] = 'サポートはおおむね足りています。届いていない短い線の下側が、少し荒れそうです。';
   card('#cardString', stringLevel(result.strings), `すき間を渡る移動 ${model.gaps.length}回のうち、糸が残るのは約${Math.round(result.strings)}本`, forString, change('strings', '本'));
   card('#cardDroop', droopLevel(result.droop), `垂れそうな外側の壁は、のべ約${Math.round(result.droop)}mm`, forDroop, change('droop', 'mm'));
   const unit = { strings: (v) => `糸 約${Math.round(v)}本`, droop: (v) => `垂れ 約${Math.round(v)}mm` };
@@ -160,7 +162,7 @@ function update(dragging = false) {
   const list = spots(model, segLen, result, { string: stringLevel(result.strings) > 0, droop: needShape })
     .filter((p) => p.kind === 'string' || !model.support.some((q) => Math.abs(q.z - p.z) < 1 && Math.hypot(q.x - p.x, q.y - p.y) < 25))
     .sort((a, b) => (a.kind === 'string') - (b.kind === 'string'));
-  $('#spots').replaceChildren(...(list.length ? list.map((p) => item(p.title, height(p, p.note), () => goTo(p), p.kind)) : model.support.length ? [] : [plain('目立つ場所はありません。')]));
+  $('#spots').replaceChildren(...(list.length ? list.map((p) => item(p.title, height(p, p.note), () => goTo(p), p.kind)) : [plain('目立つ場所はありません。')]));
   if (dragging) painting ||= setTimeout(paint, Math.max(60, cost * 2)); else { paint(); renderRecords(); }
 }
 
