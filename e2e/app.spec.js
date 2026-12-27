@@ -137,7 +137,7 @@ test('印刷してみると、下から順にできていき、止めて続き�
   const k = await at(); await page.waitForTimeout(300); expect(await at()).toBe(k);
   await page.screenshot({ path: 'tmp/11-print.png' });
   await page.click('#play'); await expect(page.locator('#layerText')).toContainText('155 / 155', { timeout: 40000 });
-  await expect(page.locator('#play')).toHaveText('印刷してみる'); await expect(page.locator('#whole')).toBeHidden();
+  await expect(page.locator('#play')).toHaveText('印刷の様子を再生'); await expect(page.locator('#whole')).toBeHidden();
   await page.setViewportSize({ width: 390, height: 844 }); await page.locator('#layer').fill('60'); await page.click('#play'); await page.waitForTimeout(500);
   for (const q of ['#play', '#speed', '#body', '#layerText', '#whole']) await expect(page.locator(q)).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: 'tmp/12-print-narrow.png' });

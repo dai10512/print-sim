@@ -184,7 +184,7 @@ function measure() {
   way[n] = way[n - 1] + segLen[n - 1];
 }
 const seconds = () => ({ slow: Math.max(60, model.layers.length * 1.5), normal: 40, fast: 12 })[$('#speed').value];
-function pause() { cancelAnimationFrame(timer); timer = 0; $('#play').textContent = done === null ? '印刷してみる' : '続きから'; }
+function pause() { cancelAnimationFrame(timer); timer = 0; $('#play').textContent = done === null ? '印刷の様子を再生' : '続きから'; }
 function stop() { done = null; pause(); viewer.headOff(); }
 function setLook(v) {
   look = v;
