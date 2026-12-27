@@ -21,8 +21,8 @@ let source = null, asked = null, undo = null, tried = [], job = 0, worker = null
 const status = (t) => { $('#status').hidden = !t; $('#status').textContent = t ?? ''; };
 
 // 読めなかったときは、いま表示しているものに選択を戻す
-function back() { if (source) { document.body.dataset.ready = source.name; pickSample(source.name); } }
-function pickSample(name) { $('#sample').value = [...$('#sample').options].some((o) => o.value === name) ? name : ''; }
+function back() { if (source) { document.body.dataset.ready = source.name; pickSample(); } }
+function pickSample() { $('#sample').value = source.sample ? source.name : ''; }
 
 function open(name, buffer, rotate = '', sample = false) {
   stop();
@@ -44,20 +44,21 @@ function open(name, buffer, rotate = '', sample = false) {
     model = data.result; source = asked; before = null; way = null;
     $('#rotate').hidden = !name.toLowerCase().endsWith('.stl');
     $('#upright').hidden = !rotate;
-    pickSample(name);
+    pickSample();
     segLen = Float32Array.from(model.x0, (x, i) => Math.hypot(model.x1[i] - x, model.y1[i] - model.y0[i]));
     const m = model.meta;
     s = clean({ ...s, temp: m.nozzleTemp || s.temp, fan: m.fan ?? s.fan, retract: m.retract ?? s.retract });
     syncInputs();
     const [x0, y0, x1, y1] = model.bounds;
     $('#info').textContent = `${name}：${(x1 - x0).toFixed(0)}×${(y1 - y0).toFixed(0)}×${model.layers.at(-1).z.toFixed(0)}mm・${model.layers.length}層${m.nozzleTemp ? `・ファイルの温度 ${m.nozzleTemp}℃` : ''}`;
-    const w = [];
+    const w = [], limit = []; // limit: 予想が当てにならない理由。支えの判定にも添える
     if (m.source === 'stl') w.push('STL は外側の壁だけで調べるので、糸引きは実際より少なめに出ます。スライスしたファイルのほうが正確です。');
-    if (m.filament && m.filament !== 'PLA') w.push(`このファイルの素材は ${m.filament} です。予想は PLA 用なので当てになりません。`);
+    if (m.filament && m.filament !== 'PLA') w.push(`このファイルの素材は ${m.filament} です。予想は PLA 用なので当てになりません。`), limit.push(`素材が ${m.filament}（予想は PLA 用）`);
     if (m.filament === 'PLA' && /silk|marble|wood|glow|sparkle|metal|-CF/i.test(m.filamentName ?? '')) w.push(`素材が ${m.filamentName} です。予想はふつうの PLA 用なので、ずれるかもしれません。`);
     if (m.printer && !/A1 mini/i.test(m.printer)) w.push(`このファイルは ${m.printer} 用です。`);
     if (m.plates > 1) w.push(`${m.plates}枚のプレートのうち、1枚目だけを調べています。`);
-    if (Math.max(x1 - x0, y1 - y0, model.layers.at(-1).z) > 180) w.push('A1 mini で刷れる大きさ（180mm 角）を超えています。');
+    if (Math.max(x1 - x0, y1 - y0, model.layers.at(-1).z) > 180) w.push('A1 mini で刷れる大きさ（180mm 角）を超えています。'), limit.push('A1 mini で刷れる大きさを超えています');
+    model.limit = limit.join('・');
     $('#warn').hidden = !w.length; $('#warn').textContent = w.join(' ');
     $('#layer').max = model.layers.length; $('#layer').value = model.layers.length;
     viewer.until = undefined;
@@ -105,7 +106,8 @@ function renderSupport() {
   $('#supportHead').hidden = !list.length;
   $('#supportHint').textContent = list.length ? `${more > 0 ? `支えが要りそうな所は、ほかに${more}か所あります。` : ''}部品を分けて平らな面を下にするか、向きを変えるか、サポートを付けます。` : '';
   // 支えが要るかどうかは、3D の上にもいつも出しておく
-  n.hidden = false; n.dataset.level = v.level; setIcon(n, v.level ? 'warn' : 'check');
+  n.hidden = false; n.dataset.level = v.level || (model.limit ? 1 : 0); setIcon(n, v.level || model.limit ? 'warn' : 'check');
+  $('#needLimit').textContent = model.limit && `注意：${model.limit}`;
   n.querySelector('strong').textContent = v.title;
   n.querySelector('small').textContent = v.reason || (model.meta.source === 'stl' ? '' : '外側の壁だけを見た結果です');
   $('#needSample').hidden = !source.sample;
@@ -134,8 +136,9 @@ function card(id, level, text, advice, delta) {
 }
 
 // 動かす前の予想と比べて、何がどう変わったかを出す
-let before = null;
-const mark = () => { if (result) before = { strings: Math.round(result.strings), droop: Math.round(result.droop) }; };
+let before = null, start = null; // start: 対策を試し始める前の予想
+const now = () => ({ strings: Math.round(result.strings), droop: Math.round(result.droop), level: { strings: stringLevel(result.strings), droop: droopLevel(result.droop) } });
+const mark = () => { if (result) before = now(); };
 const change = (k, unit) => {
   if (!before) return '';
   const a = before[k], b = Math.round(result[k]);
@@ -144,8 +147,10 @@ const change = (k, unit) => {
 
 // 画面を見なくても、変わった結果が分かるように読み上げる
 function say() {
-  const of = (name, k, unit, level) => { const d = change(k, unit); return d && `${name}：${d}。${LEVELS[level(result[k])]}。`; };
-  if (result) $('#say').textContent = of('張り出しの垂れ', 'droop', 'mm', droopLevel) + of('糸引き', 'strings', '本', stringLevel) || '予想は変わりません。';
+  if (!result) return;
+  const level = now().level;
+  const of = (name, k, unit) => { const d = change(k, unit); return d || (before && before.level[k] !== level[k]) ? `${name}：${d && `${d}。`}${LEVELS[level[k]]}。` : ''; };
+  $('#say').textContent = of('張り出しの垂れ', 'droop', 'mm') + of('糸引き', 'strings', '本') || '予想は変わりません。';
 }
 
 // つまみを動かす間は、数字を先に変え、3D の色は少し遅れて追いつかせる
@@ -172,12 +177,15 @@ function update(dragging = false) {
   const about = { strings: '糸引き', droop: '垂れ' };
   $('#tips').replaceChildren(
     ...(model.support.length ? [plain('支えが要りそうな所は、条件では直りません。部品の分け方・向き・サポートで直します。')] : []),
-    ...tips.map((t) => item(model.support.length ? `${about[t.kind]}：${t.label}` : t.label, `${unit[t.kind](t.from)} → ${unit[t.kind](t.to)}。押すと条件に入れます`, (e) => { mark(); undo ??= { ...s }; tried.push(t.label); Object.assign(s, t.patch); syncInputs(); update(); say(); $('#undo').focus({ preventScroll: e.detail > 0 }); })),
+    ...tips.map((t) => item(model.support.length ? `${about[t.kind]}：${t.label}` : t.label, `${unit[t.kind](t.from)} → ${unit[t.kind](t.to)}。押すと条件に入れます`, (e) => { mark(); if (!undo) { undo = { ...s }; start = before; } tried.push(t.label); Object.assign(s, t.patch); syncInputs(); update(); say(); $('#undo').focus({ preventScroll: e.detail > 0 }); })),
     ...(stringLevel(result.strings) > 0 && model.meta.source === 'gcode' ? [plain('Bambu Studio の「Avoid crossing walls（壁をまたがない）」を入れると、すき間を渡る移動そのものが減ります。')] : []),
     ...(needShape ? [plain(sup ? '残りの張り出しは、向きを変えるか、サポートの範囲を広げると減ります。' : '張り出しは、向きを変えるかサポートを付けるのが一番効きます。')] : []),
     ...(!tips.length && !needShape && !model.support.length ? [plain('いまの条件で、変えたほうがよい所は見つかりません。')] : []),
   );
-  $('#undo').hidden = $('#trying').hidden = !undo; $('#trying').textContent = `試している対策：${tried.join('、')}`;
+  $('#undo').hidden = $('#trying').hidden = !undo; if (undo) {
+    const n = now(), diff = [['糸引き', 'strings', '本'], ['垂れ', 'droop', 'mm']].filter(([, k]) => start[k] !== n[k]).map(([t, k, u]) => `${t} 約${start[k]}${u} → 約${n[k]}${u}`);
+    $('#trying').textContent = `試している対策：${tried.join('、')}${diff.length ? `（${diff.join('、')}）` : ''}`;
+  }
   const list = spots(model, segLen, result, { string: stringLevel(result.strings) > 0, droop: needShape })
     .filter((p) => p.kind === 'string' || !model.support.some((q) => Math.abs(q.z - p.z) < 1 && Math.hypot(q.x - p.x, q.y - p.y) < 25))
     .sort((a, b) => (a.kind === 'string') - (b.kind === 'string'));

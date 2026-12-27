@@ -15,7 +15,7 @@
     <button type="button" data-mode="look" aria-pressed="false">仕上がりの予想</button>
   </div>
   <div id="legend"><span id="legendRisk"><i class="g"></i>問題なさそう<i class="y"></i>注意<i class="r"></i>危ない<small>細い線は、糸が残る候補です。<b id="legendLeft"></b></small></span><span id="legendLook" hidden>予想した本数だけ糸を描いた想像図です。位置は目安です</span></div>
-  <div id="need" role="status" hidden><span id="needSample" hidden>見本の結果</span><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><strong></strong><small></small><button type="button" id="needGo" aria-label="支えが要りそうな場所を見る">場所を見る</button><button type="button" id="needTurn">置き方を変える</button><p id="needFix"></p></div>
+  <div id="need" role="status" hidden><span id="needSample" hidden>見本の結果</span><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><strong></strong><small></small><button type="button" id="needGo" aria-label="支えが要りそうな場所を見る">場所を見る</button><button type="button" id="needTurn">置き方を変える</button><p id="needLimit"></p><p id="needFix"></p></div>
   <p id="say" class="quiet" role="status"></p>
   <div id="status" role="status" hidden></div>
   <div id="player">
@@ -104,7 +104,7 @@
   <h3>ファイルを入れる</h3>
   <ol>
     <li>Bambu Studio で A1 mini と PLA を選び、スライスする</li>
-    <li>スライス済みのファイル（.gcode.3mf）を書き出す</li>
+    <li>「プレートのスライス済みファイルをエクスポート」で、.gcode.3mf を書き出す</li>
     <li>「ファイルを選ぶ」で読み込む</li>
   </ol>
   <p>スライス前の .3mf と Cura のファイルは読めません。.stl も読めますが、糸は少なめに出ます。</p>

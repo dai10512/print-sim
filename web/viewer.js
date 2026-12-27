@@ -61,7 +61,15 @@ export class Viewer {
 
   draw() {
     if (this.pending) return;
-    this.pending = requestAnimationFrame(() => { this.pending = 0; this.renderer.render(this.scene, this.camera); });
+    this.pending = requestAnimationFrame(() => { this.pending = 0; this.faceMarker(); this.renderer.render(this.scene, this.camera); });
+  }
+
+  // 選んだ場所の輪は、いつもこちらを向き、小さい画面でも半径14px より小さくしない
+  faceMarker() {
+    if (!this.marker?.visible) return;
+    const free = Math.max(80, this.canvas.parentElement.clientHeight - this.inset.top - this.inset.bottom);
+    const mm = (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.position.distanceTo(this.marker.position)) / free;
+    this.marker.scale.setScalar(Math.max(1, (14 * mm) / 3)); this.marker.quaternion.copy(this.camera.quaternion);
   }
 
   setModel(m) {
@@ -93,7 +101,10 @@ export class Viewer {
     this.strings = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9 }));
     this.strings.frustumCulled = false;
     this.group.add(this.strings);
-    this.marker = new THREE.Mesh(new THREE.TorusGeometry(3, 0.15, 8, 40), new THREE.MeshBasicMaterial({ color: '#1f2624', depthTest: false }));
+    this.marker = new THREE.Mesh(new THREE.TorusGeometry(3, 0.2, 8, 40), new THREE.MeshBasicMaterial({ color: '#1f2624', depthTest: false, transparent: true }));
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(3, 0.45, 8, 40), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true }));
+    rim.renderOrder = 9; this.marker.renderOrder = 10; // 白い縁の上に黒い輪。模型の線にも紛れない
+    this.marker.add(rim);
     this.marker.visible = false;
     this.group.add(this.marker);
   }

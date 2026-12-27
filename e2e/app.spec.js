@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { unzipSync, strFromU8 } from 'fflate';
 const ready = (page, n) => page.waitForSelector(`body[data-ready="${n}"]`);
 const count = async (page, id) => +(await page.locator(`${id} p`).textContent()).match(/約(\d+)/)[1];
 test('見本を開き、条件を変えると予想が変わる', async ({ page }) => {
@@ -216,7 +218,17 @@ test('キーボードだけで対策を試して戻せ、結果を読み上げ�
   await page.goto('/'); await ready(page, 'towers.gcode.3mf');
   await expect(page.locator('#legendLeft')).toHaveText(/約\d+本/);
   await page.locator('#tips button').first().press('Enter');
-  await expect(page.locator('#undo')).toBeFocused(); await expect(page.locator('#say')).toContainText(/糸引き：\d+ → \d+本に減りました/);
+  await expect(page.locator('#undo')).toBeFocused(); await expect(page.locator('#trying')).toContainText(/糸引き 約\d+本 → 約\d+本/); await expect(page.locator('#say')).toContainText(/糸引き：\d+ → \d+本に減りました/);
   await page.keyboard.press('Enter'); await expect(page.locator('#tips button').first()).toBeFocused();
   await page.locator('[name=days]').press('ArrowRight'); await expect(page.locator('#say')).toContainText('増えました');
+});
+
+test('PLA 以外のファイルは、支えの判定にも注意を添える。見本と同じ名前でも自分のファイルとして扱う', async ({ page }) => {
+  await page.goto('/'); await ready(page, 'towers.gcode.3mf');
+  const files = unzipSync(readFileSync('samples/towers.gcode.3mf'));
+  const text = strFromU8(files[Object.keys(files).find((k) => k.endsWith('.gcode'))]).replace(/^; filament_type = .*$/m, '; filament_type = PETG');
+  await page.setInputFiles('#file', { name: 'petg.gcode', mimeType: 'text/plain', buffer: Buffer.from(text) }); await ready(page, 'petg.gcode');
+  await expect(page.locator('#needLimit')).toHaveText('注意：素材が PETG（予想は PLA 用）'); await expect(page.locator('#need')).toHaveAttribute('data-level', '1');
+  await page.setInputFiles('#file', 'samples/towers.gcode.3mf'); await ready(page, 'towers.gcode.3mf');
+  await expect(page.locator('#needLimit')).toBeEmpty(); await expect(page.locator('#sample')).toHaveValue(''); await expect(page.locator('#needSample')).toBeHidden();
 });
