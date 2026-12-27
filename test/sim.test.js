@@ -97,6 +97,13 @@ test('壊れた条件や記録が混ざっても、予想は数字のまま', ()
   assert.ok(validRecord(good));
   assert.equal(fitBias([good, bad({ '-5': NaN })], 'string'), fitBias([good], 'string'));
 });
+test('STL は、上と下の面をふさいで見せる（中の層はふさがない）', () => {
+  const b = readFileSync(new URL('../samples/cube.stl', import.meta.url)), p = load('a.stl', b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  const area = (l) => { let a = 0; for (let i = l.start; i < l.end; i++) if (p.feat[i] === 5) a += (p.x1[i] - p.x0[i]) * p.w[i]; return a; };
+  const want = p.meta.size[0] * p.meta.size[1];
+  for (const l of [p.layers[0], p.layers.at(-1)]) assert.ok(Math.abs(area(l) - want) < want * 0.05, `${area(l)} / ${want}`);
+  assert.equal(area(p.layers[5]), 0);
+});
 test('大きすぎる・数字でない座標は、理由つきで断る', () => {
   assert.throws(() => analyzeGeometry(load('a.gcode', gc('G1 X90000 E1'))), /大きすぎ/);
   const b = readFileSync(new URL('../samples/cube.stl', import.meta.url)), c = b.buffer.slice(b.byteOffset, b.byteOffset + b.length);

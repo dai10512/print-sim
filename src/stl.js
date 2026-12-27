@@ -62,6 +62,39 @@ function chain(pieces) {
   return lines;
 }
 
+// 横線を等間隔に引いて、中身のある区間を求める。rows.get(j) は y=(j+0.5)*pitch での [始まり, 終わり, ...]
+function fillRows(segs, pitch) {
+  const rows = new Map();
+  for (let i = 0; i < segs.length; i += 4) {
+    const y0 = segs[i + 1], y1 = segs[i + 3];
+    for (let j = Math.floor(Math.min(y0, y1) / pitch - 0.5); j <= Math.ceil(Math.max(y0, y1) / pitch - 0.5); j++) {
+      const y = (j + 0.5) * pitch;
+      if (y0 <= y === y1 <= y) continue;
+      (rows.get(j) ?? rows.set(j, []).get(j)).push([segs[i] + ((y - y0) / (y1 - y0)) * (segs[i + 2] - segs[i]), y1 > y0 ? 1 : -1]);
+    }
+  }
+  for (const [j, hits] of rows) {
+    hits.sort((a, b) => a[0] - b[0]);
+    const out = [];
+    let w = 0;
+    for (const [x, d] of hits) { if (w === 0) out.push(x); w += d; if (w === 0) out.push(x); }
+    if (out.length % 2) out.pop();
+    rows.set(j, out);
+  }
+  return rows;
+}
+
+// 区間 a のうち、b に覆われていない所
+function uncovered(a, b = []) {
+  const out = [];
+  for (let i = 0; i < a.length; i += 2) {
+    let x = a[i];
+    for (let k = 0; k < b.length && b[k] < a[i + 1]; k += 2) { if (b[k] > x) out.push([x, b[k]]); x = Math.max(x, b[k + 1]); }
+    if (x < a[i + 1]) out.push([x, a[i + 1]]);
+  }
+  return out;
+}
+
 export function sliceTriangles(t, { layerHeight = 0.2, width = 0.42 } = {}) {
   let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
   for (let i = 0; i < t.length; i += 3) {
@@ -90,8 +123,7 @@ export function sliceTriangles(t, { layerHeight = 0.2, width = 0.42 } = {}) {
     const a = Math.max(0, Math.ceil(z0 / layerHeight - 0.5)), b = Math.min(n - 1, Math.floor(z1 / layerHeight - 0.5));
     for (let k = a; k <= b; k++) buckets[k].push(i);
   }
-  const tp = new Toolpath();
-  let lastX = 90, lastY = 90;
+  const sections = [];
   for (let k = 0; k < n; k++) {
     // 頂点とちょうど重なると交点が決まらないので、わずかにずらす
     const zc = minZ + (k + 0.5) * layerHeight + 1.7e-5;
@@ -109,6 +141,12 @@ export function sliceTriangles(t, { layerHeight = 0.2, width = 0.42 } = {}) {
       }
       if (na === 1 && nb === 1 && Math.hypot(ax - bx, ay - by) > 1e-6) segs.push(ax, ay, bx, by);
     }
+    sections.push(segs);
+  }
+  const tp = new Toolpath(), rows = sections.map((v) => fillRows(v, width));
+  let lastX = 90, lastY = 90;
+  for (let k = 0; k < n; k++) {
+    const segs = sections[k];
     if (!segs.length) continue;
     tp.beginLayer((k + 1) * layerHeight, layerHeight);
     tp.layer.solid = new Float32Array(segs);
@@ -141,6 +179,11 @@ export function sliceTriangles(t, { layerHeight = 0.2, width = 0.42 } = {}) {
       if (bd > 0.5) tp.travel([lastX, lastY, l[0], l[1]], 0.8, 700);
       for (let i = 2; i < l.length; i += 2) tp.add(l[i - 2], l[i - 1], l[i], l[i + 1], width, F.OUTER, 200);
       lastX = l[l.length - 2]; lastY = l[l.length - 1];
+    }
+    // 上か下が空いている所は、面でふさぐ（見た目のため。壁の幅に隠れる細い帯は描かない）
+    for (const [j, a] of rows[k]) for (const near of [rows[k + 1], rows[k - 1]]) {
+      const y = (j + 0.5) * width;
+      for (const [x0, x1] of uncovered(a, near?.get(j))) if (x1 - x0 > width) tp.add(x0, y, x1, y, width, F.SURFACE, 200);
     }
   }
   tp.endLayer();

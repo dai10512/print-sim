@@ -132,7 +132,7 @@ test('印刷してみると、下から順にできていき、止めて続き�
   const at = async () => +(await page.locator('#layerText').textContent()).split(' ')[0];
   await page.selectOption('#speed', 'fast'); await page.click('#play');
   await expect(page.locator('[data-mode=look]')).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(async () => { const k = await at(); return k > 20 && k < 155; }).toBe(true); // 押した直後は、まだ全体の155層が出ている
+  await expect.poll(async () => { const k = await at(); return k > 20 && k < 155; }, { timeout: 11000, intervals: [250] }).toBe(true); // 押した直後は、まだ全体の155層が出ている。土台が長く、20層まで4秒ほどかかる
   await page.click('#play'); await expect(page.locator('#play')).toHaveText('続きから');
   const k = await at(); await page.waitForTimeout(300); expect(await at()).toBe(k);
   await page.screenshot({ path: 'tmp/11-print.png' });
@@ -148,4 +148,11 @@ test('糸が多いときは、一番効く対策を出す', async ({ page }) => 
   await page.locator('[name=days]').fill('30'); await expect(page.locator('#cardString')).toContainText('一番効くのは「フィラメントを乾かす」');
   await page.locator('[name=days]').fill('0'); await page.locator('[name=temp]').fill('260'); await page.locator('[name=retract]').fill('0.4');
   await expect(page.locator('#cardString')).toContainText('一番効くのは「引き戻しを'); await expect(page.locator('#cardString')).not.toContainText('乾かす');
+});
+test('STL でも、天面がふさがって見える', async ({ page }) => {
+  await page.goto('/');
+  for (const n of ['bridge', 'overhang']) {
+    await page.setInputFiles('#file', `samples/${n}.stl`); await ready(page, `${n}.stl`);
+    await page.screenshot({ path: `tmp/12-stl-${n}.png` });
+  }
 });
