@@ -62,7 +62,7 @@ function open(name, buffer, rotate = '') {
     viewer.until = undefined;
     viewer.setModel(model);
     status();
-    update(); viewer.home(result); showLayer();
+    renderSupport(); update(); viewer.home(result); showLayer();
     document.body.dataset.ready = name;
     if (!guided) startTour();
   };
@@ -85,6 +85,21 @@ function item(title, note, onClick) {
   return li;
 }
 const plain = (t) => { const li = document.createElement('li'); li.textContent = t; return li; };
+
+// 下に何もない所。形だけで決まるので、条件を動かしても変わらない
+const SUPPORT = {
+  island: ['宙に浮いて始まる', () => '下に何もないので、このままでは刷れません'],
+  ledge: ['出っぱり', (v) => `片側だけで支えて、約${v.toFixed(0)}mm 突き出ています`],
+  bridge: ['広い天井', (v) => `支えのない幅が、最大で約${v.toFixed(0)}mm`],
+};
+const SHOWN = 6;
+function renderSupport() {
+  const list = model.support;
+  $('#support').replaceChildren(...(!list ? [plain('このファイルでは調べていません。')] : !list.length ? [plain('見つかりません。支えなしで刷れそうな形です。')]
+    : list.slice(0, SHOWN).map((p) => item(`高さ ${p.z.toFixed(1)}mm・${SUPPORT[p.kind][0]}`, SUPPORT[p.kind][1](p.size), () => goTo(p)))));
+  $('#supportHint').textContent = !list ? 'スライス前の STL を読むと、宙に浮く所や広い天井を探します。' : list.length ? `${list.length > SHOWN ? `ほかに${list.length - SHOWN}か所あります。` : ''}部品を分けて平らな面を下にするか、向きを変えるか、サポートを付けます。` : '';
+}
+function goTo(p) { stop(); $('#layer').value = p.layer + 1; showLayer(); viewer.focus(p.x, p.y, p.z); $('#stage').scrollIntoView({ block: 'nearest' }); }
 
 // 結果を見て、何をすればよいか
 const ADVICE = {
@@ -127,11 +142,12 @@ function update(dragging = false) {
     ...tips.map((t) => item(t.label, `${unit[t.kind](t.from)} → ${unit[t.kind](t.to)}。押すと条件に入れます`, () => { mark(); undo ??= { ...s }; tried.push(t.label); Object.assign(s, t.patch); syncInputs(); update(); })),
     ...(stringLevel(result.strings) > 0 && model.meta.source === 'gcode' ? [plain('Bambu Studio の「Avoid crossing walls（壁をまたがない）」を入れると、すき間を渡る移動そのものが減ります。')] : []),
     ...(needShape ? [plain(sup ? '残りの張り出しは、向きを変えるか、サポートの範囲を広げると減ります。' : '張り出しは、向きを変えるかサポートを付けるのが一番効きます。')] : []),
-    ...(!tips.length && !needShape ? [plain('いまの条件で、変えたほうがよい所は見つかりません。')] : []),
+    ...(model.support?.length ? [plain('支えが要りそうな所は、条件では直りません。部品の分け方・向き・サポートで直します。')] : []),
+    ...(!tips.length && !needShape && !model.support?.length ? [plain('いまの条件で、変えたほうがよい所は見つかりません。')] : []),
   );
   $('#undo').hidden = $('#trying').hidden = !undo; $('#trying').textContent = `試している対策：${tried.join('、')}`;
   const list = spots(model, segLen, result, { string: stringLevel(result.strings) > 0, droop: needShape });
-  $('#spots').replaceChildren(...(list.length ? list.map((p) => item(p.title, p.note, () => { stop(); $('#layer').value = p.layer + 1; showLayer(); viewer.focus(p.x, p.y, p.z); $('#stage').scrollIntoView({ block: 'nearest' }); })) : [plain('目立つ場所はありません。')]));
+  $('#spots').replaceChildren(...(list.length ? list.map((p) => item(p.title, p.note, () => goTo(p))) : [plain('目立つ場所はありません。')]));
   if (dragging) painting ||= setTimeout(paint, Math.max(60, cost * 2)); else { paint(); renderRecords(); }
 }
 

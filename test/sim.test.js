@@ -5,6 +5,7 @@ import { load } from '../src/load.js';
 import { analyzeGeometry } from '../src/geometry.js';
 import { evaluate, clean, validRecord, DEFAULTS, histogram, gapLogit, fitBias, suggestions, stringLevel, droopLevel } from '../src/risk.js';
 import { spots } from '../src/spots.js';
+import { findSupportNeeds } from '../src/support.js';
 
 const run = (f, options) => {
   const b = readFileSync(new URL(`../samples/${f}`, import.meta.url));
@@ -109,4 +110,23 @@ test('大きすぎる・数字でない座標は、理由つきで断る', () =>
   const b = readFileSync(new URL('../samples/cube.stl', import.meta.url)), c = b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
   new DataView(c).setFloat32(84 + 12, NaN, true);
   assert.throws(() => load('a.stl', c), /座標/);
+});
+
+// 箱を並べた形を層にする（内側の向きは反時計回り）
+const boxes = (list, top) => Array.from({ length: Math.round(top / 0.2) }, (_, i) => {
+  const z = (i + 1) * 0.2;
+  return { z, solid: list.filter((b) => z > b[4] + 1e-6 && z <= b[5] + 1e-6).flatMap(([x0, y0, x1, y1]) => [x0, y0, x1, y0, x1, y0, x1, y1, x1, y1, x0, y1, x0, y1, x0, y0]) };
+});
+const kinds = (list, top) => findSupportNeeds(boxes(list, top)).map((o) => o.kind);
+test('支えが要る所：浮いた箱・出っぱり・広い天井を見分け、短いものは挙げない', () => {
+  assert.deepEqual(kinds([[0, 0, 10, 10, 0, 10]], 10), []);
+  assert.deepEqual(kinds([[0, 0, 10, 10, 0, 10], [20, 0, 25, 5, 4, 8]], 10), ['island']);
+  assert.deepEqual(kinds([[0, 0, 10, 10, 0, 10], [0, 0, 16, 10, 5, 10]], 10), ['ledge']);
+  assert.deepEqual(kinds([[0, 0, 10, 10, 0, 10], [0, 0, 11.5, 10, 5, 10]], 10), []);
+  assert.deepEqual(kinds([[0, 0, 5, 10, 0, 10], [25, 0, 30, 10, 0, 10], [0, 0, 30, 10, 10, 12]], 12), ['bridge']);
+  assert.deepEqual(kinds([[0, 0, 5, 10, 0, 10], [11, 0, 16, 10, 0, 10], [0, 0, 16, 10, 10, 12]], 12), []);
+});
+test('支えが要る所：見本の門は天井を1か所、箱と塔は0か所', () => {
+  assert.deepEqual(findSupportNeeds(run('bridge.stl').tp.layers).map((o) => o.kind), ['bridge']);
+  for (const f of ['cube.stl', 'towers.stl']) assert.equal(findSupportNeeds(run(f).tp.layers).length, 0, f);
 });

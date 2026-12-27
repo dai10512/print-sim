@@ -169,3 +169,17 @@ test('印刷の様子では、プリンター本体も動き、消せて、選�
   await page.click('#play'); await page.screenshot({ path: 'tmp/13-printer-normal.png' });
   await page.locator('#layer').fill('155'); await page.click('[data-mode=risk]'); expect(await pic()).toBe(before); // 終わったら、見る位置も元に戻る
 });
+
+test('STL では、支えが要りそうな所を挙げ、押すとその層へ移る', async ({ page }) => {
+  await page.goto('/'); await ready(page, 'towers.gcode.3mf');
+  await expect(page.locator('#support')).toContainText('調べていません');
+  await page.setInputFiles('#file', 'samples/bridge.stl'); await ready(page, 'bridge.stl');
+  await expect(page.locator('#support button')).toHaveCount(1);
+  await expect(page.locator('#support')).toContainText('広い天井');
+  const all = await page.locator('#layerText').textContent();
+  await page.locator('#support button').click();
+  await expect(page.locator('#layerText')).not.toHaveText(all);
+  await page.locator('#supportBox').scrollIntoViewIfNeeded(); await page.screenshot({ path: 'tmp/20-support.png' });
+  await page.selectOption('#sample', 'cube.stl'); await ready(page, 'cube.stl');
+  await expect(page.locator('#support')).toContainText('見つかりません');
+});
