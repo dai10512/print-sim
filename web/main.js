@@ -1,10 +1,11 @@
 import { Viewer } from './viewer.js';
 import { evaluate, suggestions, DEFAULTS, LEVELS, stringLevel, droopLevel, histogram, gapLogit, overhangLogit, fitBias } from '../src/risk.js';
 import { spots } from '../src/spots.js';
+import { initTour, startTour } from './tour.js';
 
 const $ = (s) => document.querySelector(s);
 const viewer = new Viewer($('#view'));
-const KEY = 'print-sim-records', ENV = 'print-sim-env';
+const KEY = 'print-sim-records', ENV = 'print-sim-env', GUIDE = 'print-sim-guide';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const valid = (r) => r && typeof r === 'object' && typeof r.name === 'string' && ['string', 'overhang'].every((k) => !r[k] || ([0, 1, 2].includes(r[k].result) && r[k].hist && typeof r[k].hist === 'object'));
 
@@ -54,6 +55,7 @@ function open(name, buffer, rotate = '') {
     status();
     update(); viewer.home(result); showLayer();
     document.body.dataset.ready = name;
+    if (!localStorage.getItem(GUIDE)) startTour();
   };
   delete document.body.dataset.ready;
   worker.postMessage({ id, name, buffer, options: { rotate } });
@@ -73,9 +75,14 @@ function item(title, note, onClick) {
 }
 const plain = (t) => { const li = document.createElement('li'); li.textContent = t; return li; };
 
-function card(id, level, text) {
+// 結果を見て、何をすればよいか
+const ADVICE = {
+  string: ['気にしなくて大丈夫そうです。', '刷ったあとに手で取れば、たいてい済みます。', '取る手間が増えそうです。先にフィラメントを乾かすのがおすすめです。'],
+  droop: ['このまま刷れそうです。', '下側が少し荒れそうです。見える面なら、向きやサポートを見直します。', '形が崩れるかもしれません。サポートか、置く向きを見直してください。'],
+};
+function card(id, level, text, advice) {
   const c = $(id); c.dataset.level = level;
-  c.querySelector('strong').textContent = LEVELS[level]; c.querySelector('p').textContent = text;
+  c.querySelector('strong').textContent = LEVELS[level]; c.querySelector('p').textContent = text; c.querySelector('em').textContent = advice[level];
 }
 
 let queued = 0;
@@ -85,8 +92,8 @@ function update() {
   if (!model) return;
   bias = { string: fitBias(records, 'string'), overhang: fitBias(records, 'overhang') };
   result = evaluate(model, segLen, s, bias);
-  card('#cardString', stringLevel(result.strings), `すき間を渡る移動 ${model.gaps.length}回のうち、糸が残るのは約${Math.round(result.strings)}本`);
-  card('#cardDroop', droopLevel(result.droop), `垂れそうな壁は、のべ約${Math.round(result.droop)}mm`);
+  card('#cardString', stringLevel(result.strings), `すき間を渡る移動 ${model.gaps.length}回のうち、糸が残るのは約${Math.round(result.strings)}本`, ADVICE.string);
+  card('#cardDroop', droopLevel(result.droop), `垂れそうな壁は、のべ約${Math.round(result.droop)}mm`, ADVICE.droop);
   const tips = suggestions(model, segLen, s, bias);
   const unit = { strings: (v) => `糸 約${Math.round(v)}本`, droop: (v) => `垂れ 約${Math.round(v)}mm` };
   const needShape = droopLevel(result.droop) > 0, sup = model.meta.supports;
@@ -195,3 +202,9 @@ $('#import').onchange = async (e) => {
 
 syncInputs();
 openSample('towers.gcode.3mf');
+
+// 使い方と見方。はじめて開いたときは、画面の案内（吹き出し）を自動で出す
+initTour(() => localStorage.setItem(GUIDE, 'seen'));
+$('#help').onclick = () => $('#guide').showModal();
+$('#again').onclick = () => { $('#guide').close(); startTour(); };
+$('#guide').onclick = (e) => { if (e.target === $('#guide')) { const r = e.target.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.target.close(); } };

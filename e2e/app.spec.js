@@ -51,3 +51,32 @@ test('STL と、読めないファイル', async ({ page }) => {
   await expect(page.locator('#info')).toContainText('overhang.stl');
   await page.click('#upright'); await expect(page.locator('#upright')).toBeHidden();
 });
+test.describe('はじめて開いたとき', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  // 吹き出しが画面の中にあり、説明している所を隠していないこと
+  const walk = async (page, tag) => {
+    for (let k = 1; k <= 7; k++) {
+      await expect(page.locator('#tourCount')).toHaveText(`${k} / 7`);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `tmp/tour-${tag}-${k}.png` });
+      const r = await page.locator('#ring').boundingBox(), b = await page.locator('#bubble').boundingBox(), v = page.viewportSize();
+      expect(b.x >= 0 && b.y >= 0 && b.x + b.width <= v.width && b.y + b.height <= v.height, `${tag} ${k} 画面の中`).toBe(true);
+      expect(r.height > 20 && (b.x >= r.x + r.width || b.x + b.width <= r.x || b.y >= r.y + r.height || b.y + b.height <= r.y), `${tag} ${k} 重ならない ${JSON.stringify([r, b])}`).toBe(true);
+      await page.click('#tourNext');
+    }
+    await expect(page.locator('#tour')).toBeHidden();
+  };
+  test('吹き出しの案内が一度だけ出て、あとからも見られる', async ({ page }) => {
+    await page.goto('/web/'); await ready(page, 'towers.gcode.3mf');
+    await walk(page, 'wide');
+    await page.reload(); await ready(page, 'towers.gcode.3mf'); await expect(page.locator('#tour')).toBeHidden();
+    await page.click('#help'); await page.screenshot({ path: 'tmp/08-guide.png' });
+    await page.click('#again'); await expect(page.locator('#tour')).toBeVisible();
+    await page.keyboard.press('Escape'); await expect(page.locator('#tour')).toBeHidden();
+  });
+  test('狭い画面でも案内が隠れない', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto('/web/'); await ready(page, 'towers.gcode.3mf');
+    await walk(page, 'narrow');
+  });
+});

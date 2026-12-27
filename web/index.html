@@ -11,6 +11,7 @@
   <header>
     <h1>刷る前チェック</h1>
     <p>A1 mini・PLA で、糸引きと張り出しの垂れが出そうな場所を予想します。</p>
+    <button type="button" id="help">使い方と見方</button>
   </header>
 
   <section>
@@ -57,19 +58,19 @@
 <aside id="results">
   <section>
     <h2>予想</h2>
-    <div class="card" id="cardString"><h3>糸引き</h3><strong></strong><p></p></div>
-    <div class="card" id="cardDroop"><h3>張り出しの垂れ</h3><strong></strong><p></p></div>
+    <div class="card" id="cardString"><h3>糸引き</h3><strong></strong><p></p><em></em></div>
+    <div class="card" id="cardDroop"><h3>張り出しの垂れ</h3><strong></strong><p></p><em></em></div>
   </section>
   <section>
     <h2>効きそうな対策</h2>
     <ul id="tips"></ul>
     <button type="button" id="undo" hidden>対策を取り消す</button>
   </section>
-  <section>
+  <section id="spotsBox">
     <h2>気をつける場所</h2>
     <ul id="spots"></ul>
   </section>
-  <section>
+  <section id="recordBox">
     <h2>刷った結果を記録</h2>
     <p class="hint">上の条件で実際に刷った結果を選ぶと、次から予想を補正します。</p>
     <form id="record">
@@ -82,6 +83,32 @@
     <div class="row"><button type="button" id="export">記録を書き出す</button><label class="file small"><input type="file" id="import" accept=".json"><span>記録を読み込む</span></label></div>
   </section>
 </aside>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <h2 id="guideTitle">使い方と見方</h2>
+  <h3>ファイルを入れる</h3>
+  <ol>
+    <li>Bambu Studio で A1 mini と PLA を選び、スライスする</li>
+    <li>スライス済みのファイル（.gcode.3mf）を書き出す</li>
+    <li>左上の「ファイルを選ぶ」で読み込む</li>
+  </ol>
+  <p>スライス前の .3mf と Cura のファイルは読めません。.stl も読めますが、糸は少なめに出ます。</p>
+  <h3>結果を見る</h3>
+  <dl>
+    <dt><i class="r"></i>張り出しが「多く出る」</dt><dd>形が崩れやすい所です。サポートを付けるか、置く向きを変えます。先にこちらを直します。</dd>
+    <dt><i class="y"></i>糸が「少し出る」</dt><dd>刷ったあとに手で取れば、たいてい済みます。</dd>
+    <dt><i class="g"></i>両方「ほぼ出ない」</dt><dd>そのまま刷ってみてよさそうです。</dd>
+  </dl>
+  <p>右の「気をつける場所」を押すと、その場所へ寄ります。3D はドラッグで回せます。</p>
+  <p class="warn">予想は、まだ実際の印刷と比べていない目安です。刷った結果を右下で記録すると、少しずつ合っていきます。反りやはがれは予想しません。</p>
+  <form method="dialog"><button type="button" id="again">画面の案内をもう一度見る</button> <button autofocus>閉じる</button></form>
+</dialog>
+<dialog id="tour" aria-labelledby="tourTitle">
+  <div id="ring"></div>
+  <div id="bubble">
+    <h2 id="tourTitle"></h2><p aria-live="polite"></p>
+    <div class="row"><output id="tourCount"></output><span><button type="button" id="tourSkip">とばす</button><button type="button" id="tourBack">戻る</button><button type="button" id="tourNext"></button></span></div>
+  </div>
+</dialog>
 <script type="module" src="dist/main.js"></script>
 </body>
 </html>
