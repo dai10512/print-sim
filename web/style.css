@@ -35,7 +35,7 @@ canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
 #status { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); background:var(--panel); padding:14px 20px; border-radius:8px; max-width:80%; box-shadow:0 4px 20px #0002; }
 #player { position:absolute; left:20px; right:20px; bottom:16px; display:flex; gap:12px; align-items:center; }
 #player output { white-space:nowrap; font-variant-numeric:tabular-nums; font-size:13px; }
-#player button { white-space:nowrap; } #play { min-width:116px; background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+#player button { white-space:nowrap; } #body[aria-pressed=true] { background:var(--ink); color:#fff; } #play { min-width:116px; background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
 #player input { flex:1; min-width:60px; }
 .card { border-left:4px solid var(--ok); padding:0 12px; margin:8px 0; }
 .card strong { font-size:20px; } .delta { font-size:13px; font-weight:600; margin-left:10px; font-variant-numeric:tabular-nums; } .card p { margin:0; font-size:12px; color:var(--sub); }

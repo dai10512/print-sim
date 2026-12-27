@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { makePrinter, GANTRY_Y } from './printer.js';
 
 const OK = [159, 176, 171], MID = [224, 161, 0], BAD = [209, 52, 43], INNER = [196, 203, 200], SUPPORT = [120, 150, 190];
 export const colorOf = (p) => (p < 0.25 ? OK : p < 0.6 ? MID : BAD);
@@ -24,16 +25,23 @@ export class Viewer {
     this.scene.add(sun);
     const grid = new THREE.GridHelper(180, 18, '#aab4b1', '#d3d9d7'); // A1 mini の台（180mm 角）
     grid.rotation.x = Math.PI / 2; grid.position.set(90, 90, 0);
-    this.scene.add(grid);
+    this.bed = new THREE.Group(); // 台と一緒に前後へ動くもの
     this.group = new THREE.Group();
-    this.scene.add(this.group);
+    this.bed.add(grid, this.group);
+    this.scene.add(this.bed);
+    this.printer = makePrinter();
+    this.bed.add(this.printer.plate);
+    this.scene.add(this.printer.body, this.printer.arm);
+    this.showPrinter = false; this.printing = false; this.saved = null;
     // 印刷の様子を見せるときの、ノズルと、いま引いている途中の線
     this.nozzle = new THREE.Group();
     const part = (r0, r1, h, z, color) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, 24), new THREE.MeshLambertMaterial({ color })); o.rotation.x = Math.PI / 2; o.position.z = z + h / 2; this.nozzle.add(o); };
     part(0.35, 2.2, 3, 0, '#c99a3c'); part(3.4, 3.4, 1.6, 3, '#c99a3c'); part(4.6, 4.6, 6, 4.6, '#3a4441');
     this.tip = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(...lin(OK)) }));
     this.nozzle.visible = this.tip.visible = false;
-    this.scene.add(this.nozzle, this.tip);
+    this.nozzle.add(this.printer.head);
+    this.bed.add(this.nozzle, this.tip);
+    this.syncPrinter();
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
     this.resize();
   }
@@ -149,10 +157,34 @@ export class Viewer {
     this.draw();
   }
 
+  // プリンター本体は、印刷の様子を見せている間だけ出す。見る位置は、終わったら元に戻す
+  syncPrinter() {
+    const on = this.showPrinter && this.printing, { body, arm, head, plate } = this.printer;
+    for (const o of [body, arm, head, plate]) o.visible = on;
+    if (on === !!this.saved) return;
+    const at = this.camera.position, to = this.controls.target;
+    if (on) {
+      this.saved = [at.clone(), to.clone()];
+      const fit = Math.min(1, this.camera.aspect * 0.95);
+      to.set(95, 90, 60);
+      at.copy(to).add(new THREE.Vector3(-0.5, -0.85, 0.42).setLength(560 / fit));
+    } else { at.copy(this.saved[0]); to.copy(this.saved[1]); this.saved = null; this.bed.position.y = 0; }
+    this.controls.update(); this.draw();
+  }
+  setPrinter(v) { this.showPrinter = v; this.syncPrinter(); }
+
+  // 台を動かして、ノズルを腕の下に合わせる。早送りでは揺れて見えないので、smooth 秒ぶんならして動かす
+  moveBed(dt, smooth) {
+    if (!this.saved) return;
+    const want = GANTRY_Y - this.nozzle.position.y, b = this.bed.position;
+    b.y += (want - b.y) * (smooth ? 1 - Math.exp(-dt / smooth) : 1);
+    this.printer.arm.position.z = this.nozzle.position.z;
+  }
+
   // 印刷の途中を見せる。i 本目の線を a（0〜1）まで引いた所。t があれば、i 本目を引き終えて次へ渡る途中（0〜1）
   head(i, a, t) {
     const m = this.m, l = m.layers[this.segLayer[i]], x0 = m.x0[i], y0 = m.y0[i], dx = m.x1[i] - x0, dy = m.y1[i] - y0;
-    this.nozzle.visible = true; this.tip.visible = t === undefined && a > 0;
+    this.printing = this.nozzle.visible = true; this.tip.visible = t === undefined && a > 0;
     if (t === undefined) {
       this.nozzle.position.set(x0 + dx * a, y0 + dy * a, l.z);
       this.tip.position.set(x0 + (dx * a) / 2, y0 + (dy * a) / 2, l.z - l.h / 2);
@@ -165,7 +197,7 @@ export class Viewer {
       this.show(i + 1);
     }
   }
-  headOff() { this.nozzle.visible = this.tip.visible = false; this.draw(); }
+  headOff() { this.printing = this.nozzle.visible = this.tip.visible = false; this.syncPrinter(); this.draw(); }
 
   focus(x, y, z) {
     const d = this.camera.position.clone().sub(this.controls.target).setLength(Math.max(90, this.mesh.geometry.boundingSphere.radius * 1.6));

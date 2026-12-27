@@ -139,7 +139,7 @@ test('印刷してみると、下から順にできていき、止めて続き�
   await page.click('#play'); await expect(page.locator('#layerText')).toContainText('155 / 155', { timeout: 40000 });
   await expect(page.locator('#play')).toHaveText('印刷してみる'); await expect(page.locator('#whole')).toBeHidden();
   await page.setViewportSize({ width: 390, height: 844 }); await page.locator('#layer').fill('60'); await page.click('#play'); await page.waitForTimeout(500);
-  for (const q of ['#play', '#speed', '#layerText', '#whole']) await expect(page.locator(q)).toBeInViewport({ ratio: 1 });
+  for (const q of ['#play', '#speed', '#body', '#layerText', '#whole']) await expect(page.locator(q)).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: 'tmp/12-print-narrow.png' });
 });
 test('糸が多いときは、一番効く対策を出す', async ({ page }) => {
@@ -155,4 +155,17 @@ test('STL でも、天面がふさがって見える', async ({ page }) => {
     await page.setInputFiles('#file', `samples/${n}.stl`); await ready(page, `${n}.stl`);
     await page.screenshot({ path: `tmp/12-stl-${n}.png` });
   }
+});
+test('印刷の様子では、プリンター本体も動き、消せて、選んだことを覚えている', async ({ page }) => {
+  await page.goto('/'); await ready(page, 'towers.gcode.3mf');
+  const pic = () => page.locator('#view').evaluate((c) => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(c.toDataURL())))));
+  const before = await pic(), body = page.locator('#body');
+  await page.locator('#layer').fill('100'); await page.selectOption('#speed', 'slow'); await page.click('#play'); await page.waitForTimeout(1500);
+  await page.click('#play'); await page.screenshot({ path: 'tmp/13-printer-slow.png' });
+  const on = await pic(); await body.click(); await expect(body).toHaveAttribute('aria-pressed', 'false');
+  expect(await pic()).not.toBe(on); await page.screenshot({ path: 'tmp/13-printer-off.png' });
+  await page.reload(); await ready(page, 'towers.gcode.3mf'); await expect(body).toHaveAttribute('aria-pressed', 'false');
+  await body.click(); await page.selectOption('#speed', 'normal'); await page.locator('#layer').fill('60'); await page.click('#play'); await page.waitForTimeout(1500);
+  await page.click('#play'); await page.screenshot({ path: 'tmp/13-printer-normal.png' });
+  await page.locator('#layer').fill('155'); await page.click('[data-mode=risk]'); expect(await pic()).toBe(before); // 終わったら、見る位置も元に戻る
 });

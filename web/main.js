@@ -5,7 +5,7 @@ import { initTour, startTour } from './tour.js';
 
 const $ = (s) => document.querySelector(s);
 const viewer = new Viewer($('#view'));
-const KEY = 'print-sim-records', ENV = 'print-sim-env', GUIDE = 'print-sim-guide';
+const KEY = 'print-sim-records', ENV = 'print-sim-env', GUIDE = 'print-sim-guide', BODY = 'print-sim-body';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 let kept = true; // 保存できないブラウザ（プライベート表示など）でも、操作は続けられるようにする
 const write = (k, v) => { try { localStorage.setItem(k, v); } catch { kept = false; } };
@@ -161,12 +161,13 @@ function setLook(v) {
   $('#legendRisk').hidden = v; $('#legendLook').hidden = !v;
   if (model) paint();
 }
-function drawHead() {
+function drawHead(dt = 0) {
   let i = 0, z = model.x0.length - 1;
   while (i < z) { const c = (i + z + 1) >> 1; if (way[c] <= done) i = c; else z = c - 1; }
   const over = done - way[i] - segLen[i];
   if (over <= 0 || i === model.x0.length - 1) viewer.head(i, Math.min(1, (done - way[i]) / segLen[i]));
   else viewer.head(i, 1, Math.min(1, over / (way[i + 1] - way[i] - segLen[i])));
+  viewer.syncPrinter(); viewer.moveBed(dt, { slow: 0, normal: 0.6, fast: 1 }[$('#speed').value]);
   const k = viewer.segLayer[i];
   $('#layer').value = k + 1; layerText(k); $('#whole').hidden = false;
 }
@@ -184,12 +185,16 @@ $('#play').onclick = () => {
   let last = performance.now();
   const tick = (t) => {
     const total = way[model.x0.length];
-    done += (Math.min(100, Math.max(0, t - last)) / 1000 / seconds()) * total; last = t;
+    const dt = Math.min(100, Math.max(0, t - last)) / 1000;
+    done += (dt / seconds()) * total; last = t;
     if (done >= total) { stop(); $('#layer').value = model.layers.length; return showLayer(); }
-    drawHead(); timer = requestAnimationFrame(tick);
+    drawHead(dt); timer = requestAnimationFrame(tick);
   };
   timer = requestAnimationFrame(tick);
 };
+function setBody(v) { $('#body').setAttribute('aria-pressed', v); viewer.setPrinter(v); if (done !== null) drawHead(); }
+$('#body').onclick = () => { const v = !viewer.showPrinter; write(BODY, v); setBody(v); };
+setBody(read(BODY, true) !== false);
 $('#layer').oninput = () => { if (model) { stop(); showLayer(); } };
 
 $('#whole').onclick = () => { stop(); viewer.marker.visible = false; $('#layer').value = model.layers.length; showLayer(); viewer.home(result); };
